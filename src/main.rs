@@ -7,6 +7,7 @@ mod csv;
 mod pretty;
 mod profile;
 mod reader;
+mod reducer;
 mod stack;
 mod stat;
 mod symbols;

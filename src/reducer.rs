@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Reducer utilities
 
+use std::sync::{self, Mutex};
+
 /// A sink for data to be reduced by a reducer of some sort
 ///
 /// Encapsulates a reducer of some arbitrary type.
@@ -17,5 +19,53 @@ impl<R> From<R> for Sink<R> {
             reducer,
             current: Default::default(),
         }
+    }
+}
+
+/// Utility for feeding data into a [`Sink`] while maintaining ordering
+pub struct Feeder<'s, R> {
+    sink: &'s Mutex<Sink<R>>,
+    queue: &'s sync::Condvar,
+    token: u64,
+    threshold: Option<u64>,
+}
+
+impl<'s, R> Feeder<'s, R> {
+    /// Push an item into the underlying [`Sink`]
+    ///
+    /// Pushes the given item, reducing it by passing it to the reducer's
+    /// [`FnMut`] impl.
+    pub fn push<T>(&mut self, item: T) -> anyhow::Result<()>
+    where
+        R: FnMut(T) -> anyhow::Result<()>,
+    {
+        self.acquire().and_then(|mut s| (s.reducer)(item))
+    }
+
+    /// Acquire the [`Sink`]
+    ///
+    /// Blocks until it is this feader's turn, then returns a guard covering the
+    /// [`Sink`].
+    fn acquire(&mut self) -> anyhow::Result<sync::MutexGuard<'s, Sink<R>>> {
+        let res = self
+            .sink
+            .lock()
+            .map_err(|_| anyhow::Error::msg("Could not acquire lock on sink"))?;
+        let Some(thres) = self.threshold.take() else {
+            return Ok(res);
+        };
+        self.queue
+            .wait_while(res, |s| !s.current.remove(&thres))
+            .map_err(|_| anyhow::Error::msg("Could not acquire lock on sink"))
+    }
+}
+
+impl<R> Drop for Feeder<'_, R> {
+    fn drop(&mut self) {
+        self.acquire()
+            .expect("Could not close Feeder")
+            .current
+            .insert(self.token);
+        self.queue.notify_all();
     }
 }

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Reducer utilities
 
+use std::hash::Hash;
 use std::sync::{self, Mutex};
 
 /// A sink for data to be reduced by a reducer of some sort
@@ -67,5 +68,42 @@ impl<R> Drop for Feeder<'_, R> {
             .current
             .insert(self.token);
         self.queue.notify_all();
+    }
+}
+
+/// Builder for [`Feeder`]s
+///
+/// Allows building [`Feeder`]s for a number of distint streams. Streams in this
+/// context are streams of items for which ordering needs to be preserved.
+pub struct FeederBuilder<'s, R, S: Hash + Eq> {
+    sink: &'s Mutex<Sink<R>>,
+    queue: &'s sync::Condvar,
+    current: u64,
+    last: std::collections::HashMap<S, u64>,
+}
+
+impl<'s, R, S: Hash + Eq> FeederBuilder<'s, R, S> {
+    /// Create a new builder for [`Feeder`]s feeding into a given [`Sink`]
+    pub fn new(sink: &'s Mutex<Sink<R>>, queue: &'s sync::Condvar) -> Self {
+        Self {
+            sink,
+            queue,
+            current: 0,
+            last: Default::default(),
+        }
+    }
+
+    /// Build a new feeder for the given stream
+    pub fn build(&mut self, stream: S) -> Feeder<'s, R> {
+        let token = self.current;
+        self.current += 1;
+        let threshold = self.last.insert(stream, token);
+
+        Feeder {
+            sink: self.sink,
+            queue: self.queue,
+            token,
+            threshold,
+        }
     }
 }

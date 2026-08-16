@@ -3,6 +3,7 @@
 //! Reducer utilities
 
 use std::hash::Hash;
+use std::io;
 use std::sync::{self, Mutex};
 
 /// A sink for data to be reduced by a reducer of some sort
@@ -58,6 +59,19 @@ impl<'s, R> Feeder<'s, R> {
         self.queue
             .wait_while(res, |s| !s.current.remove(&thres))
             .map_err(|_| anyhow::Error::msg("Could not acquire lock on sink"))
+    }
+}
+
+impl<R: io::Write> io::Write for Feeder<'_, R> {
+    fn write(&mut self, data: &[u8]) -> io::Result<usize> {
+        self.acquire()
+            .map_err(io::Error::other)?
+            .reducer
+            .write(data)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.acquire().map_err(io::Error::other)?.reducer.flush()
     }
 }
 

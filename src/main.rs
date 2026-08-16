@@ -18,6 +18,7 @@ use std::collections::{BTreeMap, HashMap, hash_map};
 use std::io::{Write, stdout};
 use std::num::NonZeroU8;
 use std::rc::Rc;
+use std::sync::Mutex;
 
 use anyhow::Context;
 use cli_table::{Cell, Table};
@@ -156,48 +157,48 @@ fn main() -> anyhow::Result<()> {
             program,
             csv,
             fields,
-        } => std::thread::scope(|scope| {
+        } => {
             let handler = reader::ThreadDispatch::new(filter, src_id);
             let reader =
                 reader::Reader::new(trace.as_ref(), decoder, args.format)?.with_handler(handler);
-            let make_write = csv
+            let mut out = csv
                 .map(cli::Output::open)
                 .transpose()?
-                .map(|file| {
-                    let file = util::LockingFile::new(file);
-                    Box::new(move || Box::new(file.clone()) as Box<dyn Write + Send>)
-                        as Box<dyn Fn() -> Box<dyn Write + Send>>
-                })
-                .unwrap_or(Box::new(|| Box::new(stdout())));
-            let mut out = make_write();
+                .map(either::Left)
+                .unwrap_or(either::Right(stdout()));
             let fields: csv::Fields = fields.into();
             fields.write_header(&mut out)?;
-
-            let res = reader.map(|r| {
-                let (src_id, receiver) = r?;
-                let mut tracer = tracer
-                    .with_binary(program.clone().build(target)?)
-                    .build::<riscv_etrace::types::stack::NoStack, _>()
-                    .context("Could not set up tracer")?;
-                let mut writer = fields.writer(make_write(), src_id);
-                anyhow::Ok(scope.spawn(move || {
-                    receiver.into_iter().try_for_each(|p| {
-                        tracer
-                            .process_payload(&p)
-                            .context("Could not process payload")?;
-                        tracer.by_ref().try_for_each(|i| {
-                            let item = i.context("Error during trace")?;
-                            writer.feed(item)
-                        })
-                    })?;
-                    writer.flush()
-                }))
-            });
-
-            let res = collect_threads(res);
             out.flush()?;
-            res
-        }),
+
+            let sink = Mutex::new(out.into());
+            let queue = Default::default();
+            let mut write_gen = reducer::FeederBuilder::new(&sink, &queue);
+
+            std::thread::scope(|scope| {
+                let res = reader.map(|r| {
+                    let (src_id, receiver) = r?;
+                    let mut tracer = tracer
+                        .with_binary(program.clone().build(target)?)
+                        .build::<riscv_etrace::types::stack::NoStack, _>()
+                        .context("Could not set up tracer")?;
+                    let mut writer = fields.writer(write_gen.build(src_id), src_id);
+                    anyhow::Ok(scope.spawn(move || {
+                        receiver.into_iter().try_for_each(|p| {
+                            tracer
+                                .process_payload(&p)
+                                .context("Could not process payload")?;
+                            tracer.by_ref().try_for_each(|i| {
+                                let item = i.context("Error during trace")?;
+                                writer.feed(item)
+                            })
+                        })?;
+                        writer.flush()
+                    }))
+                });
+
+                collect_threads(res)
+            })
+        }
         cli::Command::Prof {
             filter,
             src_id,

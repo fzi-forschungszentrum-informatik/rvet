@@ -172,38 +172,33 @@ fn main() -> anyhow::Result<()> {
                 .transpose()?
                 .map(either::Left)
                 .unwrap_or(either::Right(stdout()));
+            let program = program.builder(target)?;
+
             let fields: csv::Fields = fields.into();
             fields.write_header(&mut out)?;
             out.flush()?;
 
             let sink = Mutex::new(out.into());
-            let queue = Default::default();
-            let mut write_gen = reducer::FeederBuilder::new(&sink, &queue);
-
-            std::thread::scope(|scope| {
-                let res = reader.map(|r| {
-                    let (src_id, receiver) = r?;
-                    let mut tracer = tracer
-                        .with_binary(program.clone().build(target)?)
-                        .build::<riscv_etrace::types::stack::NoStack, _>()
-                        .context("Could not set up tracer")?;
-                    let mut writer = fields.writer(write_gen.build(src_id), src_id);
-                    anyhow::Ok(scope.spawn(move || {
-                        receiver.into_iter().try_for_each(|p| {
-                            tracer
-                                .process_payload(&p)
-                                .context("Could not process payload")?;
-                            tracer.by_ref().try_for_each(|i| {
-                                let item = i.context("Error during trace")?;
-                                writer.feed(item)
-                            })
-                        })?;
-                        writer.flush()
-                    }))
-                });
-
-                collect_threads(res)
-            })
+            trace_fragments(
+                reader,
+                tracer,
+                &program,
+                args.job_control,
+                &sink,
+                &|src_id, receiver, mut tracer, feeder| {
+                    let mut writer = fields.writer(feeder, src_id);
+                    receiver.into_iter().try_for_each(|p| {
+                        tracer
+                            .process_payload(&p)
+                            .context("Could not process payload")?;
+                        tracer.by_ref().try_for_each(|i| {
+                            let item = i.context("Error during trace")?;
+                            writer.feed(item)
+                        })
+                    })?;
+                    writer.flush()
+                },
+            )
         }
         Command::Prof {
             filter,

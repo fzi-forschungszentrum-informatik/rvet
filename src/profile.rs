@@ -144,6 +144,11 @@ impl Accumulator {
         Self { inner, stack }
     }
 
+    /// Absorb a new `Fragment` into the accumulated profile
+    pub fn absorb_fragment(&mut self, fragment: Fragment) -> Result<(), stack::Error> {
+        self.absorb(fragment.profile, fragment.end)
+    }
+
     /// Absorb a new fragment into the accumulated profile
     pub fn absorb(&mut self, prof: Profile, end: FragmentEnd) -> Result<(), stack::Error> {
         prof.inner.into_iter().for_each(|(k, v)| {

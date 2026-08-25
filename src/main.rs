@@ -219,47 +219,26 @@ fn main() -> anyhow::Result<()> {
                     .context("Could not set up tracer")?;
                 let fragment = fragment_sink.clone();
                 anyhow::Ok(scope.spawn(move || {
-                    let mut profile = profile::Profile::default();
-                    let mut state = stack::State::new(0);
-                    let mut context = types::Context::default();
+                    let mut fragmenter = profile::Fragmenter::new();
                     receiver.into_iter().try_for_each(|p| {
                         tracer
                             .process_payload(&p)
                             .context("Could not process payload")?;
                         tracer.by_ref().try_for_each(|i| {
                             let item = i.context("Error during trace")?;
-                            match item.kind() {
-                                tracer::item::Kind::Regular(insn) => {
-                                    let pc = item.pc();
-                                    if let Err(err) = state.process_item(pc, insn) {
-                                        if !matches!(err, stack::Error::NoFrame) {
-                                            return Err(err.into());
-                                        }
-                                        let current = (
-                                            context,
-                                            std::mem::take(&mut profile),
-                                            profile::FragmentEnd::StepOut(pc),
-                                        );
-                                        return fragment.send(current).map_err(|_| todo!());
-                                    }
-                                    profile
-                                        .as_map_mut()
-                                        .entry(state.stack().clone())
-                                        .or_default()
-                                        .tick(pc);
-                                    Ok(())
+                            match fragmenter.process_item(&item) {
+                                Ok(Some(f)) => fragment
+                                    .send(f)
+                                    .map_err(|_| anyhow::anyhow!("Could not issue fragment")),
+                                Ok(None) => Ok(()),
+                                Err(stack::Error::NoFrame) => {
+                                    let frag = fragmenter
+                                        .make_fragment(profile::FragmentEnd::StepOut(item.pc()));
+                                    fragment
+                                        .send(frag)
+                                        .map_err(|_| anyhow::anyhow!("Could not issue fragment"))
                                 }
-                                tracer::item::Kind::Context(ctx) => {
-                                    let current = (
-                                        context,
-                                        std::mem::take(&mut profile),
-                                        profile::FragmentEnd::Stack(state.stack().clone()),
-                                    );
-                                    state = stack::State::new(item.pc());
-                                    context = *ctx;
-                                    fragment.send(current).map_err(|_| todo!())
-                                }
-                                _ => Ok(()),
+                                Err(e) => Err(e.into()),
                             }
                         })
                     })
@@ -272,10 +251,10 @@ fn main() -> anyhow::Result<()> {
             let mut profile: HashMap<_, profile::Accumulator> = Default::default();
             fragments
                 .into_iter()
-                .try_for_each(|(c, p, t)| match profile.entry(c) {
-                    hash_map::Entry::Occupied(mut e) => e.get_mut().absorb(p, t),
+                .try_for_each(|f| match profile.entry(f.context) {
+                    hash_map::Entry::Occupied(mut e) => e.get_mut().absorb_fragment(f),
                     hash_map::Entry::Vacant(e) => {
-                        e.insert(profile::Accumulator::new(p, t.into()));
+                        e.insert(profile::Accumulator::new(f.profile, f.end.into()));
                         Ok(())
                     }
                 })

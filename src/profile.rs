@@ -7,6 +7,8 @@ pub mod callgrind;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use riscv_etrace::types::Context;
+
 use crate::stack::{self, Frame};
 
 /// Profile
@@ -172,7 +174,29 @@ impl Accumulator {
     }
 }
 
-/// Specifier of a [`Profile`] fragment's end condition
+/// Partial profile covering a fragment of a trace
+#[derive(Clone, Debug)]
+pub struct Fragment {
+    /// Execution context of the entire fragment
+    pub context: Context,
+    /// Partial profile
+    pub profile: Profile,
+    /// Indicator how the trace fragment ended
+    pub end: FragmentEnd,
+}
+
+impl Fragment {
+    /// Create a new fragment
+    pub fn new(context: Context, profile: Profile, end: FragmentEnd) -> Self {
+        Self {
+            context,
+            profile,
+            end,
+        }
+    }
+}
+
+/// Specifier of a [`Fragment`]'s end condition
 #[derive(Clone, Debug)]
 pub enum FragmentEnd {
     /// The execution for this fragment ended on this stack [`Frame`]

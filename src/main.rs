@@ -226,43 +226,35 @@ fn main() -> anyhow::Result<()> {
                     }
                 }
             }));
-            let queue = Default::default();
-            let mut feeders = reducer::FeederBuilder::new(&sink, &queue);
 
-            std::thread::scope(|scope| {
-                let res = reader.map(|r| {
-                    let (src_id, receiver) = r?;
-                    let mut tracer = tracer
-                        .with_binary(program.clone().build())
-                        .build::<riscv_etrace::types::stack::NoStack, _>()
-                        .context("Could not set up tracer")?;
-                    let mut feeder = feeders.build(src_id);
-                    anyhow::Ok(scope.spawn(move || {
-                        let mut fragmenter = profile::Fragmenter::new();
-                        receiver.into_iter().try_for_each(|p| {
-                            tracer
-                                .process_payload(&p)
-                                .context("Could not process payload")?;
-                            tracer.by_ref().try_for_each(|i| {
-                                let item = i.context("Error during trace")?;
-                                match fragmenter.process_item(&item) {
-                                    Ok(Some(f)) => feeder.push(f),
-                                    Ok(None) => Ok(()),
-                                    Err(stack::Error::NoFrame) => {
-                                        let frag = fragmenter.make_fragment(
-                                            profile::FragmentEnd::StepOut(item.pc()),
-                                        );
-                                        feeder.push(frag)
-                                    }
-                                    Err(e) => Err(e.into()),
+            trace_fragments(
+                reader,
+                tracer,
+                &program,
+                args.job_control,
+                &sink,
+                &|_, receiver, mut tracer, mut feeder| {
+                    let mut fragmenter = profile::Fragmenter::new();
+                    receiver.into_iter().try_for_each(|p| {
+                        tracer
+                            .process_payload(&p)
+                            .context("Could not process payload")?;
+                        tracer.by_ref().try_for_each(|i| {
+                            let item = i.context("Error during trace")?;
+                            match fragmenter.process_item(&item) {
+                                Ok(Some(f)) => feeder.push(f),
+                                Ok(None) => Ok(()),
+                                Err(stack::Error::NoFrame) => {
+                                    let frag = fragmenter
+                                        .make_fragment(profile::FragmentEnd::StepOut(item.pc()));
+                                    feeder.push(frag)
                                 }
-                            })
+                                Err(e) => Err(e.into()),
+                            }
                         })
-                    }))
-                });
-
-                collect_threads(res)
-            })?;
+                    })
+                },
+            )?;
 
             let mut writer = profile::callgrind::Writer::new(output, program.build());
             writer.write_header()?;

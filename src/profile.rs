@@ -7,6 +7,7 @@ pub mod callgrind;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use riscv_etrace::tracer::item::{self, Item};
 use riscv_etrace::types::Context;
 
 use crate::stack::{self, Frame};
@@ -216,5 +217,57 @@ impl From<FragmentEnd> for Arc<Frame> {
             FragmentEnd::Stack(s) => s,
             FragmentEnd::StepOut(a) => Frame::base(a).into(),
         }
+    }
+}
+
+/// [`Fragment`] creation utility
+///
+/// This type serves as a utility for aggregating trace [`Item`]s into partial
+/// profiles and creating [`Fragment`]s from them.
+#[derive(Clone, Default, Debug)]
+pub struct Fragmenter {
+    profile: Profile,
+    state: stack::State,
+    context: Context,
+}
+
+impl Fragmenter {
+    /// Create a new fragmenter
+    pub fn new() -> Self {
+        Default::default()
+    }
+
+    /// Process a trace [`Item`], potentially yielding a [`Fragment`]
+    pub fn process_item(
+        &mut self,
+        item: &Item<impl riscv_etrace::instruction::info::Info>,
+    ) -> Result<Option<Fragment>, stack::Error> {
+        match item.kind() {
+            item::Kind::Regular(insn) => {
+                let pc = item.pc();
+                self.state.process_item(pc, insn)?;
+                self.profile
+                    .as_map_mut()
+                    .entry(self.state.stack().clone())
+                    .or_default()
+                    .tick(pc);
+                Ok(None)
+            }
+            item::Kind::Context(ctx) => {
+                let current = self.make_fragment(FragmentEnd::Stack(self.state.stack().clone()));
+                self.state = stack::State::new(item.pc());
+                self.context = *ctx;
+                Ok(Some(current))
+            }
+            _ => Ok(None),
+        }
+    }
+
+    /// Create a new [`Fragment`]
+    ///
+    /// Returns a [`Fragment`] from the currently collected [`Profile`],
+    /// resetting the inner [`Profile`] in the process.
+    pub fn make_fragment(&mut self, end: FragmentEnd) -> Fragment {
+        Fragment::new(self.context, std::mem::take(&mut self.profile), end)
     }
 }

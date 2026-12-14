@@ -225,7 +225,7 @@ impl ThreadDispatch {
         &mut self,
         src_id: u64,
         payload: impl TryInto<Payload, Error = packet::error::Error>,
-    ) -> anyhow::Result<Option<(u64, mpsc::Receiver<Payload>)>> {
+    ) -> anyhow::Result<Option<<Self as PacketHandler>::Output>> {
         use hash_map::Entry;
 
         match self.targets.entry(src_id) {

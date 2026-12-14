@@ -5,7 +5,7 @@
 use std::collections::{HashMap, hash_map};
 use std::fmt;
 use std::fs::File;
-use std::sync::mpsc;
+use std::sync::{Arc, mpsc};
 
 use anyhow::Context;
 use riscv_etrace::packet::{self, encap, smi};
@@ -14,7 +14,7 @@ use crate::cli;
 use crate::util::Selector;
 
 use packet::decoder::Decoder;
-use packet::unit::Plug;
+use packet::unit::{DebugIOptions, Plug};
 
 /// Reader/processor for packets
 ///
@@ -204,6 +204,7 @@ impl PacketHandler for SingleHart {
 #[derive(Clone, Debug)]
 pub struct ThreadDispatch {
     targets: HashMap<u64, mpsc::SyncSender<Payload>>,
+    ioptions: HashMap<u64, Arc<dyn DebugIOptions>>,
     selector: cli::CommonSelector,
     src_id: Vec<u64>,
 }
@@ -213,6 +214,7 @@ impl ThreadDispatch {
     pub fn new(selector: cli::CommonSelector, src_id: Vec<u64>) -> Self {
         Self {
             targets: Default::default(),
+            ioptions: Default::default(),
             selector,
             src_id,
         }
@@ -229,6 +231,10 @@ impl ThreadDispatch {
         match self.targets.entry(src_id) {
             Entry::Occupied(e) => {
                 let payload = payload.try_into()?;
+                if let Some(support) = payload.as_support() {
+                    self.ioptions.insert(src_id, support.ioptions.clone());
+                }
+
                 e.into_mut().send(payload).map_err(|_| EarlyWorkerExit)?;
                 Ok(None)
             }
@@ -239,6 +245,10 @@ impl ThreadDispatch {
 
                 let (sender, receiver) = mpsc::sync_channel(1024);
                 let payload = payload.try_into()?;
+                if let Some(support) = payload.as_support() {
+                    self.ioptions.insert(src_id, support.ioptions.clone());
+                }
+
                 e.insert(sender)
                     .send(payload)
                     .map_err(|_| EarlyWorkerExit)?;

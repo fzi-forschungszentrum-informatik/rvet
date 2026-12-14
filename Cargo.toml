@@ -13,7 +13,7 @@ repository = "https://github.com/fzi-forschungszentrum-informatik/rvet"
 anyhow = "1.0"
 clap = { version = "4.6", features = ["derive", "string"] }
 cli-table = { version = "0.6", default-features = false, features = ["title"] }
-either = "1.16"
+either = "1.19"
 elf = "0.8"
 pager = { version = "0.16", optional = true }
 riscv-etrace = { version = "0.10", features = ["alloc", "either", "elf", "riscv-isa", "serde"] }

@@ -246,14 +246,16 @@ impl ThreadDispatch {
 
                 let (sender, receiver) = mpsc::sync_channel(1024);
                 let payload = payload.try_into()?;
-                if let Some(support) = payload.as_support() {
-                    self.ioptions.insert(src_id, support.ioptions.clone());
-                }
+                let ioptions = if let Some(support) = payload.as_support() {
+                    self.ioptions.insert(src_id, support.ioptions.clone())
+                } else {
+                    self.ioptions.get(&src_id).cloned()
+                };
 
                 e.insert(sender)
                     .send(payload)
                     .map_err(|_| EarlyWorkerExit)?;
-                Ok(Some((src_id, receiver)))
+                Ok(Some((src_id, receiver, ioptions)))
             }
         }
     }
@@ -271,7 +273,7 @@ impl ThreadDispatch {
 }
 
 impl PacketHandler for ThreadDispatch {
-    type Output = (u64, mpsc::Receiver<Payload>);
+    type Output = (u64, mpsc::Receiver<Payload>, Option<Arc<dyn DebugIOptions>>);
 
     fn handle_encap(
         &mut self,

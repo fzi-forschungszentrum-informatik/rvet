@@ -341,13 +341,14 @@ fn trace_fragments<R: Sync + Send>(
         let mut feeder = reducer::FeederBuilder::new(&sink, &queue);
         let dummy_options = Arc::new(packet::unit::NoOptions);
         reader.try_for_each(|r| {
-            let (src_id, receiver) = r?;
+            let (src_id, receiver, ioptions) = r?;
             if let Ok(e) = errors.try_recv() {
                 return Err(e);
             }
+            let ioptions = ioptions.unwrap_or_else(|| dummy_options.clone());
             let feeder = feeder.build(src_id);
             fragment_sink
-                .send((src_id, receiver, dummy_options.clone(), feeder))
+                .send((src_id, receiver, ioptions, feeder))
                 .map_err(|_| anyhow::anyhow!("Could not dispatch fragment"))
         })?;
         drop(fragment_sink);

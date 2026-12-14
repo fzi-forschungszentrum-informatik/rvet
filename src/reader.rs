@@ -256,6 +256,17 @@ impl ThreadDispatch {
             }
         }
     }
+
+    /// Update the widths used by a [`Decoder`] from internal map
+    fn update_widths(&self, src_id: u64, decoder: &mut Decoder<'_, Plug>) -> anyhow::Result<()> {
+        if let Some(ioptions) = self.ioptions.get(&src_id) {
+            ioptions
+                .update_widths(decoder.widths_mut())
+                .map_err(|s| anyhow::anyhow!("Could not apply field widths: {s}"))
+        } else {
+            Ok(())
+        }
+    }
 }
 
 impl PacketHandler for ThreadDispatch {
@@ -265,21 +276,23 @@ impl PacketHandler for ThreadDispatch {
         &mut self,
         packet: encap::Packet<Decoder<'_, Plug>>,
     ) -> anyhow::Result<Option<Self::Output>> {
-        let Some(packet) = packet.into_normal().filter(|p| self.selector.matches(p)) else {
+        let Some(mut packet) = packet.into_normal().filter(|p| self.selector.matches(p)) else {
             return Ok(None);
         };
         let src_id = packet.src_id().into();
+        self.update_widths(src_id, packet.payload_mut())?;
         self.dispatch(src_id, packet)
     }
 
     fn handle_smi(
         &mut self,
-        packet: smi::Packet<Decoder<'_, Plug>>,
+        mut packet: smi::Packet<Decoder<'_, Plug>>,
     ) -> anyhow::Result<Option<Self::Output>> {
         if !self.selector.matches(&packet) {
             return Ok(None);
         }
         let src_id = packet.hart();
+        self.update_widths(src_id, packet.payload_mut())?;
         self.dispatch(src_id, packet)
     }
 }

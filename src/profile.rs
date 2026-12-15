@@ -7,6 +7,9 @@ pub mod callgrind;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use riscv_etrace::tracer::item::{self, Item};
+use riscv_etrace::types::Context;
+
 use crate::stack::{self, Frame};
 
 /// Profile
@@ -142,6 +145,11 @@ impl Accumulator {
         Self { inner, stack }
     }
 
+    /// Absorb a new `Fragment` into the accumulated profile
+    pub fn absorb_fragment(&mut self, fragment: Fragment) -> Result<(), stack::Error> {
+        self.absorb(fragment.profile, fragment.end)
+    }
+
     /// Absorb a new fragment into the accumulated profile
     pub fn absorb(&mut self, prof: Profile, end: FragmentEnd) -> Result<(), stack::Error> {
         prof.inner.into_iter().for_each(|(k, v)| {
@@ -172,7 +180,29 @@ impl Accumulator {
     }
 }
 
-/// Specifier of a [`Profile`] fragment's end condition
+/// Partial profile covering a fragment of a trace
+#[derive(Clone, Debug)]
+pub struct Fragment {
+    /// Execution context of the entire fragment
+    pub context: Context,
+    /// Partial profile
+    pub profile: Profile,
+    /// Indicator how the trace fragment ended
+    pub end: FragmentEnd,
+}
+
+impl Fragment {
+    /// Create a new fragment
+    pub fn new(context: Context, profile: Profile, end: FragmentEnd) -> Self {
+        Self {
+            context,
+            profile,
+            end,
+        }
+    }
+}
+
+/// Specifier of a [`Fragment`]'s end condition
 #[derive(Clone, Debug)]
 pub enum FragmentEnd {
     /// The execution for this fragment ended on this stack [`Frame`]
@@ -187,5 +217,57 @@ impl From<FragmentEnd> for Arc<Frame> {
             FragmentEnd::Stack(s) => s,
             FragmentEnd::StepOut(a) => Frame::base(a).into(),
         }
+    }
+}
+
+/// [`Fragment`] creation utility
+///
+/// This type serves as a utility for aggregating trace [`Item`]s into partial
+/// profiles and creating [`Fragment`]s from them.
+#[derive(Clone, Default, Debug)]
+pub struct Fragmenter {
+    profile: Profile,
+    state: stack::State,
+    context: Context,
+}
+
+impl Fragmenter {
+    /// Create a new fragmenter
+    pub fn new() -> Self {
+        Default::default()
+    }
+
+    /// Process a trace [`Item`], potentially yielding a [`Fragment`]
+    pub fn process_item(
+        &mut self,
+        item: &Item<impl riscv_etrace::instruction::info::Info>,
+    ) -> Result<Option<Fragment>, stack::Error> {
+        match item.kind() {
+            item::Kind::Regular(insn) => {
+                let pc = item.pc();
+                self.state.process_item(pc, insn)?;
+                self.profile
+                    .as_map_mut()
+                    .entry(self.state.stack().clone())
+                    .or_default()
+                    .tick(pc);
+                Ok(None)
+            }
+            item::Kind::Context(ctx) => {
+                let current = self.make_fragment(FragmentEnd::Stack(self.state.stack().clone()));
+                self.state = stack::State::new(item.pc());
+                self.context = *ctx;
+                Ok(Some(current))
+            }
+            _ => Ok(None),
+        }
+    }
+
+    /// Create a new [`Fragment`]
+    ///
+    /// Returns a [`Fragment`] from the currently collected [`Profile`],
+    /// resetting the inner [`Profile`] in the process.
+    pub fn make_fragment(&mut self, end: FragmentEnd) -> Fragment {
+        Fragment::new(self.context, std::mem::take(&mut self.profile), end)
     }
 }

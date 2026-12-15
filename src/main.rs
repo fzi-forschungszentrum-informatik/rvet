@@ -18,7 +18,7 @@ use std::collections::{BTreeMap, HashMap, hash_map};
 use std::io::{Write, stdout};
 use std::num::NonZeroU8;
 use std::rc::Rc;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use anyhow::Context;
 use cli_table::{Cell, Table};
@@ -26,6 +26,7 @@ use riscv_etrace::{instruction, packet, tracer, types};
 
 use instruction::decode::MakeDecode;
 use instruction::info::Info;
+use reader::PayloadReceiver;
 use symbols::Provider;
 
 fn main() -> anyhow::Result<()> {
@@ -316,6 +317,63 @@ fn main() -> anyhow::Result<()> {
 
     res
 }
+
+/// Process trace fragments
+fn trace_fragments<R: Sync + Send>(
+    mut reader: reader::Reader<reader::ThreadDispatch>,
+    tracer: tracer::Builder,
+    program: &binary::Builder,
+    job_control: conf::job::Control,
+    sink: &Mutex<reducer::Sink<R>>,
+    task: &(impl Fn(u64, PayloadReceiver, Tracer, reducer::Feeder<R>) -> anyhow::Result<()> + Sync),
+) -> anyhow::Result<()> {
+    let queue = Default::default();
+
+    std::thread::scope(|scope| {
+        let (report, errors) = std::sync::mpsc::sync_channel(0);
+        let (fragment_sink, fragments) = job_control.queue();
+        (0..job_control.workers().get()).for_each(move |_| {
+            let report = report.clone();
+            let fragments = fragments.clone();
+            scope.spawn(move || {
+                let res = fragments.iter().try_for_each(|(s, r, o, f)| {
+                    let tracer = tracer
+                        .for_ioptions::<!>(o)
+                        .context("Could not apply ioptions")?
+                        .with_binary(program.clone().build())
+                        .build()
+                        .context("Could not set up tracer")?;
+                    task(s, r, tracer, f)
+                });
+                if let Err(e) = res {
+                    report.send(e).expect("Could not report error gracefully");
+                }
+            });
+        });
+
+        let mut feeder = reducer::FeederBuilder::new(&sink, &queue);
+        let dummy_options = Arc::new(packet::unit::NoOptions);
+        reader.try_for_each(|r| {
+            let (src_id, receiver) = r?;
+            if let Ok(e) = errors.try_recv() {
+                return Err(e);
+            }
+            let feeder = feeder.build(src_id);
+            fragment_sink
+                .send((src_id, receiver, dummy_options.clone(), feeder))
+                .map_err(|_| anyhow::anyhow!("Could not dispatch fragment"))
+        })?;
+        drop(fragment_sink);
+        drop(reader);
+
+        match errors.recv() {
+            Ok(e) => Err(e),
+            Err(_) => Ok(()),
+        }
+    })
+}
+
+type Tracer = tracer::Tracer<binary::MultiBin, types::stack::BoxStack, binary::Instruction>;
 
 /// Process all items produced by this trcer
 fn process_items<B, F, E>(

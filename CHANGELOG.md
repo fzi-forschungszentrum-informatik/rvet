@@ -5,6 +5,13 @@ is based on https://keepachangelog.com/en/1.1.0/.
 
 ## Unreleased
 
+### Changed
+
+- The `cli-table` dependency was upgraded to version `0.6`.
+- The `either` dependency was upgraded to version `1.19`.
+- The `riscv-etrace` dependency was upgraded to version `0.11`.
+- The `toml` dependency was upgraded to version `1.2`.
+
 ## 0.2.0 - 2026-06-06
 
 ### Added

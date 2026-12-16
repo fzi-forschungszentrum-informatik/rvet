@@ -390,6 +390,8 @@ impl<R: std::io::Read> BufReader<R> {
     }
 }
 
+pub type PayloadReceiver = mpsc::Receiver<Payload>;
+
 pub type Payload = packet::payload::Payload<
     <Plug as packet::unit::Unit>::IOptions,
     <Plug as packet::unit::Unit>::DOptions,

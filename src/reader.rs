@@ -5,7 +5,7 @@
 use std::collections::{HashMap, hash_map};
 use std::fmt;
 use std::fs::File;
-use std::sync::mpsc;
+use std::sync::{Arc, mpsc};
 
 use anyhow::Context;
 use riscv_etrace::packet::{self, encap, smi};
@@ -14,7 +14,7 @@ use crate::cli;
 use crate::util::Selector;
 
 use packet::decoder::Decoder;
-use packet::unit::Plug;
+use packet::unit::{DebugIOptions, Plug};
 
 /// Reader/processor for packets
 ///
@@ -204,6 +204,7 @@ impl PacketHandler for SingleHart {
 #[derive(Clone, Debug)]
 pub struct ThreadDispatch {
     targets: HashMap<u64, mpsc::SyncSender<Payload>>,
+    ioptions: HashMap<u64, Arc<dyn DebugIOptions>>,
     selector: cli::CommonSelector,
     src_id: Vec<u64>,
 }
@@ -213,6 +214,7 @@ impl ThreadDispatch {
     pub fn new(selector: cli::CommonSelector, src_id: Vec<u64>) -> Self {
         Self {
             targets: Default::default(),
+            ioptions: Default::default(),
             selector,
             src_id,
         }
@@ -229,6 +231,10 @@ impl ThreadDispatch {
         match self.targets.entry(src_id) {
             Entry::Occupied(e) => {
                 let payload = payload.try_into()?;
+                if let Some(support) = payload.as_support() {
+                    self.ioptions.insert(src_id, support.ioptions.clone());
+                }
+
                 e.into_mut().send(payload).map_err(|_| EarlyWorkerExit)?;
                 Ok(None)
             }
@@ -239,11 +245,26 @@ impl ThreadDispatch {
 
                 let (sender, receiver) = mpsc::sync_channel(1024);
                 let payload = payload.try_into()?;
+                if let Some(support) = payload.as_support() {
+                    self.ioptions.insert(src_id, support.ioptions.clone());
+                }
+
                 e.insert(sender)
                     .send(payload)
                     .map_err(|_| EarlyWorkerExit)?;
                 Ok(Some((src_id, receiver)))
             }
+        }
+    }
+
+    /// Update the widths used by a [`Decoder`] from internal map
+    fn update_widths(&self, src_id: u64, decoder: &mut Decoder<'_, Plug>) -> anyhow::Result<()> {
+        if let Some(ioptions) = self.ioptions.get(&src_id) {
+            ioptions
+                .update_widths(decoder.widths_mut())
+                .map_err(|s| anyhow::anyhow!("Could not apply field widths: {s}"))
+        } else {
+            Ok(())
         }
     }
 }
@@ -255,21 +276,23 @@ impl PacketHandler for ThreadDispatch {
         &mut self,
         packet: encap::Packet<Decoder<'_, Plug>>,
     ) -> anyhow::Result<Option<Self::Output>> {
-        let Some(packet) = packet.into_normal().filter(|p| self.selector.matches(p)) else {
+        let Some(mut packet) = packet.into_normal().filter(|p| self.selector.matches(p)) else {
             return Ok(None);
         };
         let src_id = packet.src_id().into();
+        self.update_widths(src_id, packet.payload_mut())?;
         self.dispatch(src_id, packet)
     }
 
     fn handle_smi(
         &mut self,
-        packet: smi::Packet<Decoder<'_, Plug>>,
+        mut packet: smi::Packet<Decoder<'_, Plug>>,
     ) -> anyhow::Result<Option<Self::Output>> {
         if !self.selector.matches(&packet) {
             return Ok(None);
         }
         let src_id = packet.hart();
+        self.update_widths(src_id, packet.payload_mut())?;
         self.dispatch(src_id, packet)
     }
 }

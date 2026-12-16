@@ -11,6 +11,9 @@ use riscv_isa::Target;
 
 use crate::symbols::{self, AttachedSymbols};
 
+/// Type of [`Binary`] assembly produced by the builder
+pub type MultiBin = binary::Multi<Vec<Binary>, Binary>;
+
 /// Type of binary produced by the builder
 pub type Binary =
     Box<dyn symbols::Provider<Instruction, Error = binary::boxed::Error> + Send + Sync + 'static>;
@@ -35,7 +38,7 @@ pub struct Args {
 
 impl Args {
     /// Construct a [`Binary`][binary::Binary] based on these arguments
-    pub fn build(self, target: Target) -> anyhow::Result<binary::Multi<Vec<Binary>, Binary>> {
+    pub fn build(self, target: Target) -> anyhow::Result<MultiBin> {
         self.builder(target).map(Builder::build)
     }
 
@@ -58,7 +61,7 @@ pub struct Builder {
 
 impl Builder {
     /// Build the [`Binary`][binary::Binary]
-    pub fn build(self) -> binary::Multi<Vec<Binary>, Binary> {
+    pub fn build(self) -> MultiBin {
         self.bins.iter().map(|s| s()).collect()
     }
 }

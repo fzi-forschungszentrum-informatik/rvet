@@ -1,6 +1,6 @@
 // Copyright (c) 2026 FZI Forschungszentrum Informatik
 // SPDX-License-Identifier: Apache-2.0
-//! CLI parsing types and utilities
+//! Configuration types and utilities
 
 use std::fmt;
 use std::path::PathBuf;

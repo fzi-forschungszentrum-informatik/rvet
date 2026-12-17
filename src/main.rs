@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 mod binary;
-mod cli;
+mod conf;
 mod csv;
 mod pretty;
 mod profile;
@@ -29,9 +29,9 @@ use instruction::info::Info;
 use symbols::Provider;
 
 fn main() -> anyhow::Result<()> {
-    use cli::Command;
+    use conf::Command;
 
-    let args: cli::Cli = clap::Parser::parse();
+    let args: conf::Cli = clap::Parser::parse();
 
     #[cfg(feature = "pager")]
     if args.pager {
@@ -46,7 +46,7 @@ fn main() -> anyhow::Result<()> {
         })
         .transpose()?
         .unwrap_or_else(|| {
-            use cli::Target;
+            use conf::Target;
 
             let mut res = riscv_etrace::config::Parameters::default();
             match args.target {
@@ -166,7 +166,7 @@ fn main() -> anyhow::Result<()> {
             let reader =
                 reader::Reader::new(trace.as_ref(), decoder, args.format)?.with_handler(handler);
             let mut out = csv
-                .map(cli::Output::open)
+                .map(conf::Output::open)
                 .transpose()?
                 .map(either::Left)
                 .unwrap_or(either::Right(stdout()));
@@ -281,8 +281,8 @@ fn main() -> anyhow::Result<()> {
         Command::Stat { trace } => {
             let reader = reader::Reader::new(trace.as_ref(), decoder, args.format)?;
             match args.format {
-                cli::PacketFormat::Encap => encap_stat(reader),
-                cli::PacketFormat::Smi => smi_stat(reader),
+                conf::PacketFormat::Encap => encap_stat(reader),
+                conf::PacketFormat::Smi => smi_stat(reader),
             }
         }
         Command::About => {

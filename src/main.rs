@@ -65,9 +65,9 @@ fn main() -> anyhow::Result<()> {
 
     let decoder = packet::builder()
         .with_params(&params)
-        .with_hart_index_width(args.hart_id_width)
-        .with_timestamp_width(args.ts_width)
-        .with_trace_type_width(args.trace_type_width)
+        .with_hart_index_width(args.packet.hart_id_width)
+        .with_timestamp_width(args.packet.ts_width)
+        .with_trace_type_width(args.packet.trace_type_width)
         .for_unit(args.unit.into());
     let tracer = tracer::builder()
         .with_address_mode(args.address_mode.into())
@@ -81,7 +81,7 @@ fn main() -> anyhow::Result<()> {
         } => {
             let mut out = stdout().lock();
             let handler = reader::SingleHart::new(filter, src_id);
-            reader::Reader::new(trace.as_ref(), decoder, args.format)?
+            reader::Reader::new(trace.as_ref(), decoder, args.packet.format)?
                 .with_handler(handler)
                 .try_for_each(|p| writeln!(out, "{}", p?).map_err(Into::into))
         }
@@ -93,8 +93,8 @@ fn main() -> anyhow::Result<()> {
             program,
         } => {
             let handler = reader::SingleHart::new(filter, src_id);
-            let mut reader =
-                reader::Reader::new(trace.as_ref(), decoder, args.format)?.with_handler(handler);
+            let mut reader = reader::Reader::new(trace.as_ref(), decoder, args.packet.format)?
+                .with_handler(handler);
             let mut tracer = tracer
                 .with_binary(program.build(target)?)
                 .build::<riscv_etrace::types::stack::NoStack, _>()
@@ -163,8 +163,8 @@ fn main() -> anyhow::Result<()> {
             fields,
         } => {
             let handler = reader::ThreadDispatch::new(filter, src_id);
-            let reader =
-                reader::Reader::new(trace.as_ref(), decoder, args.format)?.with_handler(handler);
+            let reader = reader::Reader::new(trace.as_ref(), decoder, args.packet.format)?
+                .with_handler(handler);
             let mut out = csv
                 .map(conf::commands::Output::open)
                 .transpose()?
@@ -211,8 +211,8 @@ fn main() -> anyhow::Result<()> {
             profile,
         } => {
             let handler = reader::ThreadDispatch::new(filter, src_id);
-            let reader =
-                reader::Reader::new(trace.as_ref(), decoder, args.format)?.with_handler(handler);
+            let reader = reader::Reader::new(trace.as_ref(), decoder, args.packet.format)?
+                .with_handler(handler);
             let output = profile.unwrap_or_else(|| todo!()).open()?;
             let program = program.builder(target)?;
 
@@ -279,10 +279,10 @@ fn main() -> anyhow::Result<()> {
             })
         }
         Command::Stat { trace } => {
-            let reader = reader::Reader::new(trace.as_ref(), decoder, args.format)?;
-            match args.format {
-                conf::PacketFormat::Encap => encap_stat(reader),
-                conf::PacketFormat::Smi => smi_stat(reader),
+            let reader = reader::Reader::new(trace.as_ref(), decoder, args.packet.format)?;
+            match args.packet.format {
+                conf::packet::Format::Encap => encap_stat(reader),
+                conf::packet::Format::Smi => smi_stat(reader),
             }
         }
         Command::About => {

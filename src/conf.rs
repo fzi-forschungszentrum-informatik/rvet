@@ -3,6 +3,7 @@
 //! Configuration types and utilities
 
 pub mod commands;
+pub mod packet;
 
 use std::fmt;
 use std::path::PathBuf;
@@ -13,43 +14,9 @@ use riscv_etrace::packet::unit;
 #[derive(clap::Parser)]
 #[command(version, about)]
 pub struct Cli {
-    /// Packet format to assume for the trace
-    #[arg(value_enum, short, long, default_value_t, global = true)]
-    pub format: PacketFormat,
-
     /// Encoder parameters
     #[arg(short, long, global = true, value_name("TOML"))]
     pub params: Option<PathBuf>,
-
-    /// Packet-format specific width for the hart index/src-id field
-    #[arg(
-        long,
-        default_value_t,
-        hide_default_value(true),
-        global = true,
-        value_name("NUM")
-    )]
-    pub hart_id_width: u8,
-
-    /// Packet-format specific width for the packet's timestamp field
-    #[arg(
-        long,
-        default_value_t,
-        hide_default_value(true),
-        global = true,
-        value_name("NUM")
-    )]
-    pub ts_width: u8,
-
-    /// Width for the trace type field in SMI packets
-    #[arg(
-        long,
-        default_value_t,
-        hide_default_value(true),
-        global = true,
-        value_name("NUM")
-    )]
-    pub trace_type_width: u8,
 
     /// Encoder unit to assume
     #[arg(long, default_value_t, global = true)]
@@ -68,18 +35,11 @@ pub struct Cli {
     #[arg(long = "no-pager", action = clap::ArgAction::SetFalse, global = true)]
     pub pager: bool,
 
+    #[command(flatten)]
+    pub packet: packet::Packet,
+
     #[command(subcommand)]
     pub command: commands::Command,
-}
-
-/// Packet format
-#[derive(Copy, Clone, Default, Debug, PartialEq, Eq, clap::ValueEnum)]
-pub enum PacketFormat {
-    /// RISC-V Encapsulation structures
-    #[default]
-    Encap,
-    /// Siemens Messaging Infrastructure (SMI)
-    Smi,
 }
 
 /// Encoder unit (type) representation

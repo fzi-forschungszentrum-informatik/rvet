@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Configuration regarding packets
 
-#[derive(Default, clap::Args)]
+#[derive(Default, clap::Args, serde::Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
 pub struct Packet {
     /// Packet format to assume for the trace
     #[arg(value_enum, short, long, default_value_t, global = true)]

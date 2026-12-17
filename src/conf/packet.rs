@@ -40,7 +40,8 @@ pub struct Packet {
 }
 
 /// Packet format
-#[derive(Copy, Clone, Default, Debug, PartialEq, Eq, clap::ValueEnum)]
+#[derive(Copy, Clone, Default, Debug, PartialEq, Eq, clap::ValueEnum, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Format {
     /// RISC-V Encapsulation structures
     #[default]

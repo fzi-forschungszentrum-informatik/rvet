@@ -46,10 +46,10 @@ fn main() -> anyhow::Result<()> {
         })
         .transpose()?
         .unwrap_or_else(|| {
-            use conf::Target;
+            use conf::unit::Target;
 
             let mut res = riscv_etrace::config::Parameters::default();
-            match args.target {
+            match args.unit.target {
                 Some(Target::Rv32I) => res.iaddress_width_p = NonZeroU8::new(32).unwrap(),
                 Some(Target::Rv64I) => res.iaddress_width_p = NonZeroU8::new(64).unwrap(),
                 None => {}
@@ -58,6 +58,7 @@ fn main() -> anyhow::Result<()> {
         });
 
     let target: riscv_isa::Target = args
+        .unit
         .target
         .map(Into::into)
         .or_else(|| MakeDecode::infer_from_params(&params))
@@ -68,9 +69,9 @@ fn main() -> anyhow::Result<()> {
         .with_hart_index_width(args.packet.hart_id_width)
         .with_timestamp_width(args.packet.ts_width)
         .with_trace_type_width(args.packet.trace_type_width)
-        .for_unit(args.unit.into());
+        .for_unit(args.unit.kind.into());
     let tracer = tracer::builder()
-        .with_address_mode(args.address_mode.into())
+        .with_address_mode(args.unit.address_mode.into())
         .with_params(&params);
 
     let res = match args.command {

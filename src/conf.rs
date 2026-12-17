@@ -5,6 +5,7 @@
 pub mod commands;
 pub mod packet;
 pub mod unit;
+pub mod util;
 
 use std::path::PathBuf;
 

@@ -51,8 +51,9 @@ impl ValueEnum for Kind {
 }
 
 /// Target specification
-#[derive(Copy, Clone, Debug, PartialEq, Eq, ValueEnum)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, ValueEnum, serde::Deserialize)]
 #[value(rename_all = "lower")]
+#[serde(rename_all = "lowercase")]
 pub enum Target {
     Rv32I,
     Rv64I,

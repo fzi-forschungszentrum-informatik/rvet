@@ -29,7 +29,7 @@ use instruction::info::Info;
 use symbols::Provider;
 
 fn main() -> anyhow::Result<()> {
-    use conf::Command;
+    use conf::commands::Command;
 
     let args: conf::Cli = clap::Parser::parse();
 
@@ -166,7 +166,7 @@ fn main() -> anyhow::Result<()> {
             let reader =
                 reader::Reader::new(trace.as_ref(), decoder, args.format)?.with_handler(handler);
             let mut out = csv
-                .map(conf::Output::open)
+                .map(conf::commands::Output::open)
                 .transpose()?
                 .map(either::Left)
                 .unwrap_or(either::Right(stdout()));

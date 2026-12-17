@@ -10,7 +10,8 @@ use std::sync::{Arc, mpsc};
 use anyhow::Context;
 use riscv_etrace::packet::{self, encap, smi};
 
-use crate::conf::{CommonSelector, PacketFormat};
+use crate::conf::PacketFormat;
+use crate::conf::commands::CommonSelector;
 use crate::util::Selector;
 
 use packet::decoder::Decoder;

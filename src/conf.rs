@@ -35,6 +35,42 @@ pub struct Cli {
     pub command: commands::Command,
 }
 
+/// Build the CLI interface
+pub fn command() -> clap::Command {
+    use clap::{Args, Subcommand};
+
+    let res = clap::command!()
+        .arg(
+            clap::Arg::new("config")
+                .short('c')
+                .long("config")
+                .global(true)
+                .value_name("TOML")
+                .help("Configuration file")
+                .value_parser(clap::value_parser!(PathBuf)),
+        )
+        .arg(
+            clap::Arg::new("params")
+                .short('p')
+                .long("params")
+                .global(true)
+                .value_name("TOML")
+                .help("Encoder parameters")
+                .value_parser(clap::value_parser!(PathBuf)),
+        );
+    #[cfg(feature = "pager")]
+    let res = res.arg(
+        clap::Arg::new("pager")
+            .long("no-pager")
+            .global(true)
+            .action(clap::ArgAction::SetFalse),
+    );
+    let res = packet::Packet::augment_args_for_update(res);
+    let res = unit::Unit::augment_args_for_update(res);
+    let res = job::Control::augment_args_for_update(res);
+    commands::Command::augment_subcommands(res)
+}
+
 /// Configuration file structure
 #[derive(Default, serde::Deserialize)]
 pub struct File {

@@ -10,7 +10,7 @@ use std::sync::{Arc, mpsc};
 use anyhow::Context;
 use riscv_etrace::packet::{self, encap, smi};
 
-use crate::cli::{self, PacketFormat};
+use crate::cli::{CommonSelector, PacketFormat};
 use crate::util::Selector;
 
 use packet::decoder::Decoder;
@@ -159,13 +159,13 @@ impl<T: PacketHandler> PacketHandler for &mut T {
 /// A [`PacketHandler`] filtering for tracing payloads emitted by a single source
 #[derive(Copy, Clone, Debug)]
 pub struct SingleHart {
-    selector: cli::CommonSelector,
+    selector: CommonSelector,
     src_id: u64,
 }
 
 impl SingleHart {
     /// Create a handler from configuration
-    pub fn new(selector: cli::CommonSelector, src_id: u64) -> Self {
+    pub fn new(selector: CommonSelector, src_id: u64) -> Self {
         Self { selector, src_id }
     }
 }
@@ -205,13 +205,13 @@ impl PacketHandler for SingleHart {
 pub struct ThreadDispatch {
     targets: HashMap<u64, mpsc::SyncSender<Payload>>,
     ioptions: HashMap<u64, Arc<dyn DebugIOptions>>,
-    selector: cli::CommonSelector,
+    selector: CommonSelector,
     src_id: Vec<u64>,
 }
 
 impl ThreadDispatch {
     /// Create a handler from configuration
-    pub fn new(selector: cli::CommonSelector, src_id: Vec<u64>) -> Self {
+    pub fn new(selector: CommonSelector, src_id: Vec<u64>) -> Self {
         Self {
             targets: Default::default(),
             ioptions: Default::default(),

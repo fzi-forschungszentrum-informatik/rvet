@@ -46,10 +46,12 @@ fn main() -> anyhow::Result<()> {
         })
         .transpose()?
         .unwrap_or_else(|| {
+            use cli::Target;
+
             let mut res = riscv_etrace::config::Parameters::default();
             match args.target {
-                Some(cli::Target::Rv32I) => res.iaddress_width_p = NonZeroU8::new(32).unwrap(),
-                Some(cli::Target::Rv64I) => res.iaddress_width_p = NonZeroU8::new(64).unwrap(),
+                Some(Target::Rv32I) => res.iaddress_width_p = NonZeroU8::new(32).unwrap(),
+                Some(Target::Rv64I) => res.iaddress_width_p = NonZeroU8::new(64).unwrap(),
                 None => {}
             }
             res

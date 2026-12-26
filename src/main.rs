@@ -29,6 +29,8 @@ use instruction::info::Info;
 use symbols::Provider;
 
 fn main() -> anyhow::Result<()> {
+    use cli::Command;
+
     let args: cli::Cli = clap::Parser::parse();
 
     #[cfg(feature = "pager")]
@@ -70,7 +72,7 @@ fn main() -> anyhow::Result<()> {
         .with_params(&params);
 
     let res = match args.command {
-        cli::Command::Payloads {
+        Command::Payloads {
             filter,
             src_id,
             trace,
@@ -81,7 +83,7 @@ fn main() -> anyhow::Result<()> {
                 .with_handler(handler)
                 .try_for_each(|p| writeln!(out, "{}", p?).map_err(Into::into))
         }
-        cli::Command::Trace {
+        Command::Trace {
             filter,
             src_id,
             show_payloads,
@@ -150,7 +152,7 @@ fn main() -> anyhow::Result<()> {
                 printer.report(status, true).map_err(Into::into)
             })
         }
-        cli::Command::Csv {
+        Command::Csv {
             filter,
             src_id,
             trace,
@@ -199,7 +201,7 @@ fn main() -> anyhow::Result<()> {
                 collect_threads(res)
             })
         }
-        cli::Command::Prof {
+        Command::Prof {
             filter,
             src_id,
             trace,
@@ -274,14 +276,14 @@ fn main() -> anyhow::Result<()> {
                 })
             })
         }
-        cli::Command::Stat { trace } => {
+        Command::Stat { trace } => {
             let reader = reader::Reader::new(trace.as_ref(), decoder, args.format)?;
             match args.format {
                 cli::PacketFormat::Encap => encap_stat(reader),
                 cli::PacketFormat::Smi => smi_stat(reader),
             }
         }
-        cli::Command::About => {
+        Command::About => {
             let bin_name = env!("CARGO_BIN_NAME");
             let version = env!("CARGO_PKG_VERSION");
             let description = env!("CARGO_PKG_DESCRIPTION");

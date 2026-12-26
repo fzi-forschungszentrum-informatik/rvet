@@ -21,7 +21,7 @@ pub type Instruction = (
     Bits,
 );
 
-pub type Factory = Arc<dyn Fn() -> Binary>;
+pub type Factory = Arc<dyn (Fn() -> Binary) + Send + Sync>;
 
 #[derive(Clone, Debug, clap::Args)]
 pub struct Args {

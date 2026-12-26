@@ -10,7 +10,7 @@ use std::sync::{Arc, mpsc};
 use anyhow::Context;
 use riscv_etrace::packet::{self, encap, smi};
 
-use crate::cli;
+use crate::cli::{self, PacketFormat};
 use crate::util::Selector;
 
 use packet::decoder::Decoder;
@@ -23,7 +23,7 @@ use packet::unit::{DebugIOptions, Plug};
 pub struct Reader<H: PacketHandler = DefaultHandler> {
     reader: BufReader<File>,
     builder: packet::Builder<Plug>,
-    format: cli::PacketFormat,
+    format: PacketFormat,
     handler: H,
 }
 
@@ -35,7 +35,7 @@ impl Reader {
     pub fn new(
         trace_file: &std::path::Path,
         builder: packet::Builder<Plug>,
-        format: cli::PacketFormat,
+        format: PacketFormat,
     ) -> anyhow::Result<Self> {
         File::open(trace_file)
             .map(|f| Self {
@@ -82,8 +82,8 @@ impl<H: PacketHandler> Reader<H> {
 
             let mut decoder = self.builder.decoder(buf);
             let res = match self.format {
-                cli::PacketFormat::Encap => decoder.decode().map(|p| self.handler.handle_encap(p)),
-                cli::PacketFormat::Smi => decoder.decode().map(|p| self.handler.handle_smi(p)),
+                PacketFormat::Encap => decoder.decode().map(|p| self.handler.handle_encap(p)),
+                PacketFormat::Smi => decoder.decode().map(|p| self.handler.handle_smi(p)),
             };
             match res {
                 Ok(r) => {

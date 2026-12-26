@@ -21,6 +21,8 @@ pub type Instruction = (
     Bits,
 );
 
+pub type Factory = Arc<dyn Fn() -> Binary>;
+
 #[derive(Clone, Debug, clap::Args)]
 pub struct Args {
     #[command(flatten)]
@@ -51,7 +53,7 @@ impl Args {
 /// A builder for [`Binary`][binary::Binary]
 #[derive(Clone)]
 pub struct Builder {
-    bins: Vec<Arc<dyn Fn() -> Binary>>,
+    bins: Vec<Factory>,
 }
 
 impl Builder {
@@ -70,7 +72,7 @@ impl Specs {
     fn build(
         self,
         target: Target,
-    ) -> anyhow::Result<impl Iterator<Item = anyhow::Result<Arc<dyn Fn() -> Binary>>>> {
+    ) -> anyhow::Result<impl Iterator<Item = anyhow::Result<Factory>>> {
         // `elf::ElfBytes`, and therefore `binary::elf::Elf`, depend on the
         // underlying data, which is external. We thus need to load the data and
         // keep it availible for the `Binary`'s lifetime. And since we need to
@@ -190,7 +192,7 @@ struct Spec {
 
 impl Spec {
     /// Construct a [`Binary`] based on this specification
-    fn build(self, target: Target, data: &'static [u8]) -> anyhow::Result<Arc<dyn Fn() -> Binary>> {
+    fn build(self, target: Target, data: &'static [u8]) -> anyhow::Result<Factory> {
         use binary::Adaptable;
 
         let path = self.path;
@@ -266,7 +268,7 @@ pub enum Rom {
 
 impl Rom {
     /// Construct the specified [`Binary`][binary::Binary]s
-    fn build(self, target: Target) -> Arc<dyn Fn() -> Binary> {
+    fn build(self, target: Target) -> Factory {
         use riscv_isa::Xlen;
 
         use binary::Adaptable;

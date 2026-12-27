@@ -8,10 +8,14 @@ use clap::ValueEnum;
 use riscv_etrace::config;
 use riscv_etrace::packet::unit;
 
-#[derive(Default, clap::Args)]
+use super::util::deser_value_enum;
+
+#[derive(Default, clap::Args, serde::Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
 pub struct Unit {
     /// Encoder unit to assume
     #[arg(long, default_value_t, global = true)]
+    #[serde(deserialize_with = "deser_value_enum")]
     pub kind: Kind,
 
     /// Target to assume for raw binaries
@@ -20,6 +24,7 @@ pub struct Unit {
 
     /// Default address mode
     #[arg(long, default_value_t, global = true)]
+    #[serde(deserialize_with = "deser_value_enum")]
     pub address_mode: AddressMode,
 }
 
@@ -51,8 +56,9 @@ impl ValueEnum for Kind {
 }
 
 /// Target specification
-#[derive(Copy, Clone, Debug, PartialEq, Eq, ValueEnum)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, ValueEnum, serde::Deserialize)]
 #[value(rename_all = "lower")]
+#[serde(rename_all = "lowercase")]
 pub enum Target {
     Rv32I,
     Rv64I,

@@ -18,4 +18,5 @@ elf = "0.8"
 pager = { version = "0.16", optional = true }
 riscv-etrace = { version = "0.11", features = ["alloc", "either", "elf", "riscv-isa", "serde"] }
 riscv-isa = "0.3"
+serde = { version = "1.0", features = ["derive"] }
 toml = { version = "1.2", features = ["parse", "serde"] }

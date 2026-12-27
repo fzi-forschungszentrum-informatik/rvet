@@ -5,6 +5,7 @@
 pub mod commands;
 pub mod packet;
 pub mod unit;
+pub mod util;
 
 use std::path::PathBuf;
 
@@ -28,4 +29,13 @@ pub struct Cli {
 
     #[command(subcommand)]
     pub command: commands::Command,
+}
+
+/// Configuration file structure
+#[derive(Default, serde::Deserialize)]
+pub struct File {
+    pub params: Option<riscv_etrace::config::Parameters>,
+    pub packet: packet::Packet,
+    #[serde(flatten)]
+    pub unit: unit::Unit,
 }

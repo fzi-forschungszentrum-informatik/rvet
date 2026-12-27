@@ -359,7 +359,7 @@ fn trace_fragments<R: Sync + Send>(
             });
         });
 
-        let mut feeder = reducer::FeederBuilder::new(&sink, &queue);
+        let mut feeder = reducer::FeederBuilder::new(sink, &queue);
         let dummy_options = Arc::new(packet::unit::NoOptions);
         reader.try_for_each(|r| {
             let (src_id, receiver, ioptions) = r?;

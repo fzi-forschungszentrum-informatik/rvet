@@ -30,27 +30,46 @@ use reader::PayloadReceiver;
 use symbols::Provider;
 
 fn main() -> anyhow::Result<()> {
+    use clap::FromArgMatches;
+
     use conf::commands::Command;
 
-    let args: conf::Cli = clap::Parser::parse();
+    let matches = conf::command().get_matches();
+    let job_control = conf::job::Control::from_arg_matches(&matches)?;
 
-    #[cfg(feature = "pager")]
-    if args.pager {
-        pager::Pager::new().setup();
-    }
-
-    let params = args
-        .params
+    let conf::File {
+        params,
+        mut packet,
+        mut unit,
+    } = matches
+        .get_one::<std::path::PathBuf>("config")
         .map(|path| {
             let toml_str = std::fs::read_to_string(path).context("Could not load parameters")?;
             toml::from_str(toml_str.as_ref()).context("Could not parse parameters")
         })
         .transpose()?
+        .unwrap_or_default();
+    packet.update_from_arg_matches(&matches)?;
+    unit.update_from_arg_matches(&matches)?;
+
+    #[cfg(feature = "pager")]
+    if matches.get_flag("pager") {
+        pager::Pager::new().setup();
+    }
+
+    let params = matches
+        .get_one::<std::path::PathBuf>("params")
+        .map(|path| {
+            let toml_str = std::fs::read_to_string(path).context("Could not load parameters")?;
+            toml::from_str(toml_str.as_ref()).context("Could not parse parameters")
+        })
+        .transpose()?
+        .or(params)
         .unwrap_or_else(|| {
             use conf::unit::Target;
 
             let mut res = riscv_etrace::config::Parameters::default();
-            match args.unit.target {
+            match unit.target {
                 Some(Target::Rv32I) => res.iaddress_width_p = NonZeroU8::new(32).unwrap(),
                 Some(Target::Rv64I) => res.iaddress_width_p = NonZeroU8::new(64).unwrap(),
                 None => {}
@@ -58,8 +77,7 @@ fn main() -> anyhow::Result<()> {
             res
         });
 
-    let target: riscv_isa::Target = args
-        .unit
+    let target: riscv_isa::Target = unit
         .target
         .map(Into::into)
         .or_else(|| MakeDecode::infer_from_params(&params))
@@ -67,15 +85,15 @@ fn main() -> anyhow::Result<()> {
 
     let decoder = packet::builder()
         .with_params(&params)
-        .with_hart_index_width(args.packet.hart_id_width)
-        .with_timestamp_width(args.packet.ts_width)
-        .with_trace_type_width(args.packet.trace_type_width)
-        .for_unit(args.unit.kind.into());
+        .with_hart_index_width(packet.hart_id_width)
+        .with_timestamp_width(packet.ts_width)
+        .with_trace_type_width(packet.trace_type_width)
+        .for_unit(unit.kind.into());
     let tracer = tracer::builder()
-        .with_address_mode(args.unit.address_mode.into())
+        .with_address_mode(unit.address_mode.into())
         .with_params(&params);
 
-    let res = match args.command {
+    let res = match conf::commands::Command::from_arg_matches(&matches)? {
         Command::Payloads {
             filter,
             src_id,
@@ -83,7 +101,7 @@ fn main() -> anyhow::Result<()> {
         } => {
             let mut out = stdout().lock();
             let handler = reader::SingleHart::new(filter, src_id);
-            reader::Reader::new(trace.as_ref(), decoder, args.packet.format)?
+            reader::Reader::new(trace.as_ref(), decoder, packet.format)?
                 .with_handler(handler)
                 .try_for_each(|p| writeln!(out, "{}", p?).map_err(Into::into))
         }
@@ -95,8 +113,8 @@ fn main() -> anyhow::Result<()> {
             program,
         } => {
             let handler = reader::SingleHart::new(filter, src_id);
-            let mut reader = reader::Reader::new(trace.as_ref(), decoder, args.packet.format)?
-                .with_handler(handler);
+            let mut reader =
+                reader::Reader::new(trace.as_ref(), decoder, packet.format)?.with_handler(handler);
             let mut tracer = tracer
                 .with_binary(program.build(target)?)
                 .build::<riscv_etrace::types::stack::NoStack, _>()
@@ -165,8 +183,8 @@ fn main() -> anyhow::Result<()> {
             fields,
         } => {
             let handler = reader::ThreadDispatch::new(filter, src_id);
-            let reader = reader::Reader::new(trace.as_ref(), decoder, args.packet.format)?
-                .with_handler(handler);
+            let reader =
+                reader::Reader::new(trace.as_ref(), decoder, packet.format)?.with_handler(handler);
             let mut out = csv
                 .map(conf::commands::Output::open)
                 .transpose()?
@@ -183,7 +201,7 @@ fn main() -> anyhow::Result<()> {
                 reader,
                 tracer,
                 &program,
-                args.job_control,
+                job_control,
                 &sink,
                 &|src_id, receiver, mut tracer, feeder| {
                     let mut writer = fields.writer(feeder, src_id);
@@ -208,8 +226,8 @@ fn main() -> anyhow::Result<()> {
             profile,
         } => {
             let handler = reader::ThreadDispatch::new(filter, src_id);
-            let reader = reader::Reader::new(trace.as_ref(), decoder, args.packet.format)?
-                .with_handler(handler);
+            let reader =
+                reader::Reader::new(trace.as_ref(), decoder, packet.format)?.with_handler(handler);
             let output = profile.unwrap_or_else(|| todo!()).open()?;
             let program = program.builder(target)?;
 
@@ -231,7 +249,7 @@ fn main() -> anyhow::Result<()> {
                 reader,
                 tracer,
                 &program,
-                args.job_control,
+                job_control,
                 &sink,
                 &|_, receiver, mut tracer, mut feeder| {
                     let mut fragmenter = profile::Fragmenter::new();
@@ -268,8 +286,8 @@ fn main() -> anyhow::Result<()> {
             })
         }
         Command::Stat { trace } => {
-            let reader = reader::Reader::new(trace.as_ref(), decoder, args.packet.format)?;
-            match args.packet.format {
+            let reader = reader::Reader::new(trace.as_ref(), decoder, packet.format)?;
+            match packet.format {
                 conf::packet::Format::Encap => encap_stat(reader),
                 conf::packet::Format::Smi => smi_stat(reader),
             }

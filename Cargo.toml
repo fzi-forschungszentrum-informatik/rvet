@@ -11,7 +11,7 @@ repository = "https://github.com/fzi-forschungszentrum-informatik/rvet"
 
 [dependencies]
 anyhow = "1.0"
-clap = { version = "4.6", features = ["derive", "string"] }
+clap = { version = "4.6", features = ["cargo", "derive", "string"] }
 cli-table = { version = "0.6", default-features = false, features = ["title"] }
 crossbeam-channel = "0.5"
 either = "1.19"

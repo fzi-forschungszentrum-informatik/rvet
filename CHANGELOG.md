@@ -7,6 +7,9 @@ is based on https://keepachangelog.com/en/1.1.0/.
 
 ### Added
 
+- CLI option `-c`/`--config` for specifying a TOML file carrying some
+  confiuration that could previously only be specified via individual CLI
+  options.
 - CLI options `-j`/`--jobs` and `--queue-limit` controlling some aspects of how
   work is parallelized in the `csv` and `prof` subcommands.
 

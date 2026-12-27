@@ -11,6 +11,9 @@ use riscv_isa::Target;
 
 use crate::symbols::{self, AttachedSymbols};
 
+/// Type of [`Binary`] assembly produced by the builder
+pub type MultiBin = binary::Multi<Vec<Binary>, Binary>;
+
 /// Type of binary produced by the builder
 pub type Binary =
     Box<dyn symbols::Provider<Instruction, Error = binary::boxed::Error> + Send + Sync + 'static>;
@@ -20,6 +23,8 @@ pub type Instruction = (
     either::Either<riscv_isa::Compressed, riscv_isa::Instruction>,
     Bits,
 );
+
+pub type Factory = Arc<dyn (Fn() -> Binary) + Send + Sync>;
 
 #[derive(Clone, Debug, clap::Args)]
 pub struct Args {
@@ -33,7 +38,7 @@ pub struct Args {
 
 impl Args {
     /// Construct a [`Binary`][binary::Binary] based on these arguments
-    pub fn build(self, target: Target) -> anyhow::Result<binary::Multi<Vec<Binary>, Binary>> {
+    pub fn build(self, target: Target) -> anyhow::Result<MultiBin> {
         self.builder(target).map(Builder::build)
     }
 
@@ -51,12 +56,12 @@ impl Args {
 /// A builder for [`Binary`][binary::Binary]
 #[derive(Clone)]
 pub struct Builder {
-    bins: Vec<Arc<dyn Fn() -> Binary>>,
+    bins: Vec<Factory>,
 }
 
 impl Builder {
     /// Build the [`Binary`][binary::Binary]
-    pub fn build(self) -> binary::Multi<Vec<Binary>, Binary> {
+    pub fn build(self) -> MultiBin {
         self.bins.iter().map(|s| s()).collect()
     }
 }
@@ -70,7 +75,7 @@ impl Specs {
     fn build(
         self,
         target: Target,
-    ) -> anyhow::Result<impl Iterator<Item = anyhow::Result<Arc<dyn Fn() -> Binary>>>> {
+    ) -> anyhow::Result<impl Iterator<Item = anyhow::Result<Factory>>> {
         // `elf::ElfBytes`, and therefore `binary::elf::Elf`, depend on the
         // underlying data, which is external. We thus need to load the data and
         // keep it availible for the `Binary`'s lifetime. And since we need to
@@ -190,7 +195,7 @@ struct Spec {
 
 impl Spec {
     /// Construct a [`Binary`] based on this specification
-    fn build(self, target: Target, data: &'static [u8]) -> anyhow::Result<Arc<dyn Fn() -> Binary>> {
+    fn build(self, target: Target, data: &'static [u8]) -> anyhow::Result<Factory> {
         use binary::Adaptable;
 
         let path = self.path;
@@ -266,7 +271,7 @@ pub enum Rom {
 
 impl Rom {
     /// Construct the specified [`Binary`][binary::Binary]s
-    fn build(self, target: Target) -> Arc<dyn Fn() -> Binary> {
+    fn build(self, target: Target) -> Factory {
         use riscv_isa::Xlen;
 
         use binary::Adaptable;

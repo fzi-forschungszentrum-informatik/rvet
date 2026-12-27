@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 mod binary;
-mod cli;
+mod conf;
 mod csv;
 mod pretty;
 mod profile;
@@ -29,7 +29,9 @@ use instruction::info::Info;
 use symbols::Provider;
 
 fn main() -> anyhow::Result<()> {
-    let args: cli::Cli = clap::Parser::parse();
+    use conf::commands::Command;
+
+    let args: conf::Cli = clap::Parser::parse();
 
     #[cfg(feature = "pager")]
     if args.pager {
@@ -44,16 +46,19 @@ fn main() -> anyhow::Result<()> {
         })
         .transpose()?
         .unwrap_or_else(|| {
+            use conf::unit::Target;
+
             let mut res = riscv_etrace::config::Parameters::default();
-            match args.target {
-                Some(cli::Target::Rv32I) => res.iaddress_width_p = NonZeroU8::new(32).unwrap(),
-                Some(cli::Target::Rv64I) => res.iaddress_width_p = NonZeroU8::new(64).unwrap(),
+            match args.unit.target {
+                Some(Target::Rv32I) => res.iaddress_width_p = NonZeroU8::new(32).unwrap(),
+                Some(Target::Rv64I) => res.iaddress_width_p = NonZeroU8::new(64).unwrap(),
                 None => {}
             }
             res
         });
 
     let target: riscv_isa::Target = args
+        .unit
         .target
         .map(Into::into)
         .or_else(|| MakeDecode::infer_from_params(&params))
@@ -61,27 +66,27 @@ fn main() -> anyhow::Result<()> {
 
     let decoder = packet::builder()
         .with_params(&params)
-        .with_hart_index_width(args.hart_id_width)
-        .with_timestamp_width(args.ts_width)
-        .with_trace_type_width(args.trace_type_width)
-        .for_unit(args.unit.into());
+        .with_hart_index_width(args.packet.hart_id_width)
+        .with_timestamp_width(args.packet.ts_width)
+        .with_trace_type_width(args.packet.trace_type_width)
+        .for_unit(args.unit.kind.into());
     let tracer = tracer::builder()
-        .with_address_mode(args.address_mode.into())
+        .with_address_mode(args.unit.address_mode.into())
         .with_params(&params);
 
     let res = match args.command {
-        cli::Command::Payloads {
+        Command::Payloads {
             filter,
             src_id,
             trace,
         } => {
             let mut out = stdout().lock();
             let handler = reader::SingleHart::new(filter, src_id);
-            reader::Reader::new(trace.as_ref(), decoder, args.format)?
+            reader::Reader::new(trace.as_ref(), decoder, args.packet.format)?
                 .with_handler(handler)
                 .try_for_each(|p| writeln!(out, "{}", p?).map_err(Into::into))
         }
-        cli::Command::Trace {
+        Command::Trace {
             filter,
             src_id,
             show_payloads,
@@ -89,8 +94,8 @@ fn main() -> anyhow::Result<()> {
             program,
         } => {
             let handler = reader::SingleHart::new(filter, src_id);
-            let mut reader =
-                reader::Reader::new(trace.as_ref(), decoder, args.format)?.with_handler(handler);
+            let mut reader = reader::Reader::new(trace.as_ref(), decoder, args.packet.format)?
+                .with_handler(handler);
             let mut tracer = tracer
                 .with_binary(program.build(target)?)
                 .build::<riscv_etrace::types::stack::NoStack, _>()
@@ -150,7 +155,7 @@ fn main() -> anyhow::Result<()> {
                 printer.report(status, true).map_err(Into::into)
             })
         }
-        cli::Command::Csv {
+        Command::Csv {
             filter,
             src_id,
             trace,
@@ -159,10 +164,10 @@ fn main() -> anyhow::Result<()> {
             fields,
         } => {
             let handler = reader::ThreadDispatch::new(filter, src_id);
-            let reader =
-                reader::Reader::new(trace.as_ref(), decoder, args.format)?.with_handler(handler);
+            let reader = reader::Reader::new(trace.as_ref(), decoder, args.packet.format)?
+                .with_handler(handler);
             let mut out = csv
-                .map(cli::Output::open)
+                .map(conf::commands::Output::open)
                 .transpose()?
                 .map(either::Left)
                 .unwrap_or(either::Right(stdout()));
@@ -199,7 +204,7 @@ fn main() -> anyhow::Result<()> {
                 collect_threads(res)
             })
         }
-        cli::Command::Prof {
+        Command::Prof {
             filter,
             src_id,
             trace,
@@ -207,8 +212,8 @@ fn main() -> anyhow::Result<()> {
             profile,
         } => {
             let handler = reader::ThreadDispatch::new(filter, src_id);
-            let reader =
-                reader::Reader::new(trace.as_ref(), decoder, args.format)?.with_handler(handler);
+            let reader = reader::Reader::new(trace.as_ref(), decoder, args.packet.format)?
+                .with_handler(handler);
             let output = profile.unwrap_or_else(|| todo!()).open()?;
             let program = program.builder(target)?;
 
@@ -274,14 +279,14 @@ fn main() -> anyhow::Result<()> {
                 })
             })
         }
-        cli::Command::Stat { trace } => {
-            let reader = reader::Reader::new(trace.as_ref(), decoder, args.format)?;
-            match args.format {
-                cli::PacketFormat::Encap => encap_stat(reader),
-                cli::PacketFormat::Smi => smi_stat(reader),
+        Command::Stat { trace } => {
+            let reader = reader::Reader::new(trace.as_ref(), decoder, args.packet.format)?;
+            match args.packet.format {
+                conf::packet::Format::Encap => encap_stat(reader),
+                conf::packet::Format::Smi => smi_stat(reader),
             }
         }
-        cli::Command::About => {
+        Command::About => {
             let bin_name = env!("CARGO_BIN_NAME");
             let version = env!("CARGO_PKG_VERSION");
             let description = env!("CARGO_PKG_DESCRIPTION");

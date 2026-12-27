@@ -10,7 +10,8 @@ use std::sync::{Arc, mpsc};
 use anyhow::Context;
 use riscv_etrace::packet::{self, encap, smi};
 
-use crate::cli;
+use crate::conf::commands::CommonSelector;
+use crate::conf::packet::Format as PacketFormat;
 use crate::util::Selector;
 
 use packet::decoder::Decoder;
@@ -23,7 +24,7 @@ use packet::unit::{DebugIOptions, Plug};
 pub struct Reader<H: PacketHandler = DefaultHandler> {
     reader: BufReader<File>,
     builder: packet::Builder<Plug>,
-    format: cli::PacketFormat,
+    format: PacketFormat,
     handler: H,
 }
 
@@ -35,7 +36,7 @@ impl Reader {
     pub fn new(
         trace_file: &std::path::Path,
         builder: packet::Builder<Plug>,
-        format: cli::PacketFormat,
+        format: PacketFormat,
     ) -> anyhow::Result<Self> {
         File::open(trace_file)
             .map(|f| Self {
@@ -82,8 +83,8 @@ impl<H: PacketHandler> Reader<H> {
 
             let mut decoder = self.builder.decoder(buf);
             let res = match self.format {
-                cli::PacketFormat::Encap => decoder.decode().map(|p| self.handler.handle_encap(p)),
-                cli::PacketFormat::Smi => decoder.decode().map(|p| self.handler.handle_smi(p)),
+                PacketFormat::Encap => decoder.decode().map(|p| self.handler.handle_encap(p)),
+                PacketFormat::Smi => decoder.decode().map(|p| self.handler.handle_smi(p)),
             };
             match res {
                 Ok(r) => {
@@ -159,13 +160,13 @@ impl<T: PacketHandler> PacketHandler for &mut T {
 /// A [`PacketHandler`] filtering for tracing payloads emitted by a single source
 #[derive(Copy, Clone, Debug)]
 pub struct SingleHart {
-    selector: cli::CommonSelector,
+    selector: CommonSelector,
     src_id: u64,
 }
 
 impl SingleHart {
     /// Create a handler from configuration
-    pub fn new(selector: cli::CommonSelector, src_id: u64) -> Self {
+    pub fn new(selector: CommonSelector, src_id: u64) -> Self {
         Self { selector, src_id }
     }
 }
@@ -205,13 +206,13 @@ impl PacketHandler for SingleHart {
 pub struct ThreadDispatch {
     targets: HashMap<u64, mpsc::SyncSender<Payload>>,
     ioptions: HashMap<u64, Arc<dyn DebugIOptions>>,
-    selector: cli::CommonSelector,
+    selector: CommonSelector,
     src_id: Vec<u64>,
 }
 
 impl ThreadDispatch {
     /// Create a handler from configuration
-    pub fn new(selector: cli::CommonSelector, src_id: Vec<u64>) -> Self {
+    pub fn new(selector: CommonSelector, src_id: Vec<u64>) -> Self {
         Self {
             targets: Default::default(),
             ioptions: Default::default(),

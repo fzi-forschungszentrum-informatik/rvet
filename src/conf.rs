@@ -51,6 +51,5 @@ pub fn command() -> clap::Command {
 pub struct File {
     pub params: Option<riscv_etrace::config::Parameters>,
     pub packet: packet::Packet,
-    #[serde(flatten)]
     pub unit: unit::Unit,
 }

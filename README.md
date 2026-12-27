@@ -32,10 +32,14 @@ the `--unit` option):
 * the (original) reference encoder implementation
 * the [PULP rv tracer][rv_tracer]
 
-## Parameter files
+## Configuration/Parameter files
 
-Encoder parameters need to be provided as a TOML file with parameters (under
-their specification names) at the root. For example:
+Encoder parameters and potentially other encoder-specific configuration need to
+be provided for trace processing. This can be done either via CLI options and a
+parameters TOML file or a combined config TOML file.
+
+The paramters TOML format consists of parameters under their specification names
+at the root. For example:
 
     cache_size_p=0
     call_counter_size_p=0
@@ -54,6 +58,28 @@ their specification names) at the root. For example:
 > [!NOTE]
 > Not all parameters described in the [specification][etrace] are processed.
 > Unknown parameters are ignored.
+
+The combined config TOML file with:
+
+* an optional `params` table with the same contents as a paramters file,
+* an optional `packet` table with the following (optional) entries:
+  * `format` specifying the packet format (e.g. `encap` or `smi`),
+  * `hart-id-width` for the format specific width for the hart index/src-id
+    field,
+  * `ts-width` specifying the format specific width for the packet's timestamp
+    field and
+  * `trace-type-width` specifying the width for the trace type fields;
+* an optional `unit` table with the following (optional) entries:
+  * `kind` for specifying the kind of trace unit (effectively the format for
+    support payloads, e.g. `reference` or `standard`),
+  * `target` for specifying the RISC-V target (mainly used for infering default
+    parameters, e.g. `rv32i` or `rv64i`) and
+  * `address-mode` for specifying a default or initial address mode (e.g. `full`
+    or `delta`).
+
+Values defined in the TOML file can be overriden by corresponding CLI options.
+This includes parameters, which can be overriden as a whole by specifying a
+parameter TOML file.
 
 ## License
 

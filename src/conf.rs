@@ -50,6 +50,8 @@ pub fn command() -> clap::Command {
 #[derive(Default, serde::Deserialize)]
 pub struct File {
     pub params: Option<riscv_etrace::config::Parameters>,
+    #[serde(default)]
     pub packet: packet::Packet,
+    #[serde(default)]
     pub unit: unit::Unit,
 }

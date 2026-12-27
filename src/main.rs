@@ -36,6 +36,12 @@ fn main() -> anyhow::Result<()> {
 
     let matches = conf::command().get_matches();
     let job_control = conf::job::Control::from_arg_matches(&matches)?;
+    let command = conf::commands::Command::from_arg_matches(&matches)?;
+
+    #[cfg(feature = "pager")]
+    if command.wants_pager() && matches.get_flag("pager") {
+        pager::Pager::new().setup();
+    }
 
     let conf::File {
         params,
@@ -51,11 +57,6 @@ fn main() -> anyhow::Result<()> {
         .unwrap_or_default();
     packet.update_from_arg_matches(&matches)?;
     unit.update_from_arg_matches(&matches)?;
-
-    #[cfg(feature = "pager")]
-    if matches.get_flag("pager") {
-        pager::Pager::new().setup();
-    }
 
     let params = matches
         .get_one::<std::path::PathBuf>("params")
@@ -93,7 +94,7 @@ fn main() -> anyhow::Result<()> {
         .with_address_mode(unit.address_mode.into())
         .with_params(&params);
 
-    let res = match conf::commands::Command::from_arg_matches(&matches)? {
+    let res = match command {
         Command::Payloads {
             filter,
             src_id,

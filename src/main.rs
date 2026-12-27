@@ -18,7 +18,7 @@ use std::collections::{BTreeMap, HashMap, hash_map};
 use std::io::{Write, stdout};
 use std::num::NonZeroU8;
 use std::rc::Rc;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use anyhow::Context;
 use cli_table::{Cell, Table};
@@ -26,6 +26,7 @@ use riscv_etrace::{instruction, packet, tracer, types};
 
 use instruction::decode::MakeDecode;
 use instruction::info::Info;
+use reader::PayloadReceiver;
 use symbols::Provider;
 
 fn main() -> anyhow::Result<()> {
@@ -171,38 +172,33 @@ fn main() -> anyhow::Result<()> {
                 .transpose()?
                 .map(either::Left)
                 .unwrap_or(either::Right(stdout()));
+            let program = program.builder(target)?;
+
             let fields: csv::Fields = fields.into();
             fields.write_header(&mut out)?;
             out.flush()?;
 
             let sink = Mutex::new(out.into());
-            let queue = Default::default();
-            let mut write_gen = reducer::FeederBuilder::new(&sink, &queue);
-
-            std::thread::scope(|scope| {
-                let res = reader.map(|r| {
-                    let (src_id, receiver) = r?;
-                    let mut tracer = tracer
-                        .with_binary(program.clone().build(target)?)
-                        .build::<riscv_etrace::types::stack::NoStack, _>()
-                        .context("Could not set up tracer")?;
-                    let mut writer = fields.writer(write_gen.build(src_id), src_id);
-                    anyhow::Ok(scope.spawn(move || {
-                        receiver.into_iter().try_for_each(|p| {
-                            tracer
-                                .process_payload(&p)
-                                .context("Could not process payload")?;
-                            tracer.by_ref().try_for_each(|i| {
-                                let item = i.context("Error during trace")?;
-                                writer.feed(item)
-                            })
-                        })?;
-                        writer.flush()
-                    }))
-                });
-
-                collect_threads(res)
-            })
+            trace_fragments(
+                reader,
+                tracer,
+                &program,
+                args.job_control,
+                &sink,
+                &|src_id, receiver, mut tracer, feeder| {
+                    let mut writer = fields.writer(feeder, src_id);
+                    receiver.into_iter().try_for_each(|p| {
+                        tracer
+                            .process_payload(&p)
+                            .context("Could not process payload")?;
+                        tracer.by_ref().try_for_each(|i| {
+                            let item = i.context("Error during trace")?;
+                            writer.feed(item)
+                        })
+                    })?;
+                    writer.flush()
+                },
+            )
         }
         Command::Prof {
             filter,
@@ -230,43 +226,35 @@ fn main() -> anyhow::Result<()> {
                     }
                 }
             }));
-            let queue = Default::default();
-            let mut feeders = reducer::FeederBuilder::new(&sink, &queue);
 
-            std::thread::scope(|scope| {
-                let res = reader.map(|r| {
-                    let (src_id, receiver) = r?;
-                    let mut tracer = tracer
-                        .with_binary(program.clone().build())
-                        .build::<riscv_etrace::types::stack::NoStack, _>()
-                        .context("Could not set up tracer")?;
-                    let mut feeder = feeders.build(src_id);
-                    anyhow::Ok(scope.spawn(move || {
-                        let mut fragmenter = profile::Fragmenter::new();
-                        receiver.into_iter().try_for_each(|p| {
-                            tracer
-                                .process_payload(&p)
-                                .context("Could not process payload")?;
-                            tracer.by_ref().try_for_each(|i| {
-                                let item = i.context("Error during trace")?;
-                                match fragmenter.process_item(&item) {
-                                    Ok(Some(f)) => feeder.push(f),
-                                    Ok(None) => Ok(()),
-                                    Err(stack::Error::NoFrame) => {
-                                        let frag = fragmenter.make_fragment(
-                                            profile::FragmentEnd::StepOut(item.pc()),
-                                        );
-                                        feeder.push(frag)
-                                    }
-                                    Err(e) => Err(e.into()),
+            trace_fragments(
+                reader,
+                tracer,
+                &program,
+                args.job_control,
+                &sink,
+                &|_, receiver, mut tracer, mut feeder| {
+                    let mut fragmenter = profile::Fragmenter::new();
+                    receiver.into_iter().try_for_each(|p| {
+                        tracer
+                            .process_payload(&p)
+                            .context("Could not process payload")?;
+                        tracer.by_ref().try_for_each(|i| {
+                            let item = i.context("Error during trace")?;
+                            match fragmenter.process_item(&item) {
+                                Ok(Some(f)) => feeder.push(f),
+                                Ok(None) => Ok(()),
+                                Err(stack::Error::NoFrame) => {
+                                    let frag = fragmenter
+                                        .make_fragment(profile::FragmentEnd::StepOut(item.pc()));
+                                    feeder.push(frag)
                                 }
-                            })
+                                Err(e) => Err(e.into()),
+                            }
                         })
-                    }))
-                });
-
-                collect_threads(res)
-            })?;
+                    })
+                },
+            )?;
 
             let mut writer = profile::callgrind::Writer::new(output, program.build());
             writer.write_header()?;
@@ -317,6 +305,63 @@ fn main() -> anyhow::Result<()> {
     res
 }
 
+/// Process trace fragments
+fn trace_fragments<R: Sync + Send>(
+    mut reader: reader::Reader<reader::ThreadDispatch>,
+    tracer: tracer::Builder,
+    program: &binary::Builder,
+    job_control: conf::job::Control,
+    sink: &Mutex<reducer::Sink<R>>,
+    task: &(impl Fn(u64, PayloadReceiver, Tracer, reducer::Feeder<R>) -> anyhow::Result<()> + Sync),
+) -> anyhow::Result<()> {
+    let queue = Default::default();
+
+    std::thread::scope(|scope| {
+        let (report, errors) = std::sync::mpsc::sync_channel(0);
+        let (fragment_sink, fragments) = job_control.queue();
+        (0..job_control.workers().get()).for_each(move |_| {
+            let report = report.clone();
+            let fragments = fragments.clone();
+            scope.spawn(move || {
+                let res = fragments.iter().try_for_each(|(s, r, o, f)| {
+                    let tracer = tracer
+                        .for_ioptions::<!>(o)
+                        .context("Could not apply ioptions")?
+                        .with_binary(program.clone().build())
+                        .build()
+                        .context("Could not set up tracer")?;
+                    task(s, r, tracer, f)
+                });
+                if let Err(e) = res {
+                    report.send(e).expect("Could not report error gracefully");
+                }
+            });
+        });
+
+        let mut feeder = reducer::FeederBuilder::new(&sink, &queue);
+        let dummy_options = Arc::new(packet::unit::NoOptions);
+        reader.try_for_each(|r| {
+            let (src_id, receiver) = r?;
+            if let Ok(e) = errors.try_recv() {
+                return Err(e);
+            }
+            let feeder = feeder.build(src_id);
+            fragment_sink
+                .send((src_id, receiver, dummy_options.clone(), feeder))
+                .map_err(|_| anyhow::anyhow!("Could not dispatch fragment"))
+        })?;
+        drop(fragment_sink);
+        drop(reader);
+
+        match errors.recv() {
+            Ok(e) => Err(e),
+            Err(_) => Ok(()),
+        }
+    })
+}
+
+type Tracer = tracer::Tracer<binary::MultiBin, types::stack::BoxStack, binary::Instruction>;
+
 /// Process all items produced by this trcer
 fn process_items<B, F, E>(
     tracer: &mut tracer::Tracer<B, types::stack::NoStack, binary::Instruction>,
@@ -333,35 +378,6 @@ where
         func(item, tracer.binary())?;
     }
     Ok(())
-}
-
-/// Collect join handlers and handle anny errors
-fn collect_threads<'s>(
-    mut threads: impl Iterator<
-        Item = anyhow::Result<std::thread::ScopedJoinHandle<'s, anyhow::Result<()>>>,
-    >,
-) -> anyhow::Result<()> {
-    let mut join_handles = Vec::new();
-    let res = threads.try_for_each(|t| {
-        join_handles.push(t?);
-        anyhow::Ok(())
-    });
-
-    if res.as_ref().map_err(|e| e.is::<reader::EarlyWorkerExit>()) == Err(false) {
-        // We ran into some error during dispatch. Make sure that we
-        // report _that_ rather than whtever the workers will report.
-        return res;
-    }
-
-    // Make sure that all threads finish, and look through them for
-    // errors.
-    drop(threads);
-    join_handles.into_iter().try_for_each(|t| {
-        t.join()
-            .map_err(|_| anyhow::anyhow!("Error in worker thread"))
-            .flatten()
-    })?;
-    res
 }
 
 /// Collect and display stats for a trace file containint encap packets

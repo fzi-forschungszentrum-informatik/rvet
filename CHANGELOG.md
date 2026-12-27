@@ -5,8 +5,15 @@ is based on https://keepachangelog.com/en/1.1.0/.
 
 ## Unreleased
 
+### Added
+
+- CLI options `-j`/`--jobs` and `--queue-limit` controlling some aspects of how
+  work is parallelized in the `csv` and `prof` subcommands.
+
 ### Changed
 
+- Traces are processed using a (configurable) fixed number of threads in the
+  `csv` and `prof` subcommands.
 - The `cli-table` dependency was upgraded to version `0.6`.
 - The `either` dependency was upgraded to version `1.19`.
 - The `riscv-etrace` dependency was upgraded to version `0.11`.

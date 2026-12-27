@@ -3,6 +3,7 @@
 //! Configuration types and utilities
 
 pub mod commands;
+pub mod job;
 pub mod packet;
 pub mod unit;
 pub mod util;
@@ -26,6 +27,9 @@ pub struct Cli {
 
     #[command(flatten)]
     pub unit: unit::Unit,
+
+    #[command(flatten)]
+    pub job_control: job::Control,
 
     #[command(subcommand)]
     pub command: commands::Command,

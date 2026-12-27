@@ -14,7 +14,7 @@ use super::util::deser_value_enum;
 #[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
 pub struct Unit {
     /// Encoder unit to assume
-    #[arg(long, default_value_t, global = true)]
+    #[arg(long, global = true)]
     #[serde(deserialize_with = "deser_value_enum")]
     pub kind: Kind,
 
@@ -23,7 +23,7 @@ pub struct Unit {
     pub target: Option<Target>,
 
     /// Default address mode
-    #[arg(long, default_value_t, global = true)]
+    #[arg(long, global = true)]
     #[serde(deserialize_with = "deser_value_enum")]
     pub address_mode: AddressMode,
 }

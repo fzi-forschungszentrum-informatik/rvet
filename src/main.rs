@@ -228,7 +228,9 @@ fn main() -> anyhow::Result<()> {
             let handler = reader::ThreadDispatch::new(filter, src_id);
             let reader =
                 reader::Reader::new(trace.as_ref(), decoder, packet.format)?.with_handler(handler);
-            let output = profile.unwrap_or_else(|| todo!()).open()?;
+            let output = profile
+                .unwrap_or_else(|| trace.with_extension("prof").into())
+                .open()?;
             let program = program.builder(target)?;
 
             let mut profile: HashMap<_, profile::Accumulator> = Default::default();

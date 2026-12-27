@@ -226,7 +226,7 @@ impl ThreadDispatch {
         &mut self,
         src_id: u64,
         payload: impl TryInto<Payload, Error = packet::error::Error>,
-    ) -> anyhow::Result<Option<(u64, mpsc::Receiver<Payload>)>> {
+    ) -> anyhow::Result<Option<<Self as PacketHandler>::Output>> {
         use hash_map::Entry;
 
         match self.targets.entry(src_id) {
@@ -390,6 +390,8 @@ impl<R: std::io::Read> BufReader<R> {
         self.pos = self.pos.saturating_add(amount);
     }
 }
+
+pub type PayloadReceiver = mpsc::Receiver<Payload>;
 
 pub type Payload = packet::payload::Payload<
     <Plug as packet::unit::Unit>::IOptions,

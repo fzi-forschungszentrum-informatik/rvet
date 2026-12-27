@@ -153,3 +153,9 @@ impl Output {
         clap::builder::PathBufValueParser::new().map(Output)
     }
 }
+
+impl From<PathBuf> for Output {
+    fn from(path: PathBuf) -> Self {
+        Self(path)
+    }
+}

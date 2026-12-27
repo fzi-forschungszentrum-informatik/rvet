@@ -25,6 +25,12 @@ is based on https://keepachangelog.com/en/1.1.0/.
 - The `riscv-etrace` dependency was upgraded to version `0.11`.
 - The `toml` dependency was upgraded to version `1.2`.
 
+### Fixed
+
+- The prof subcommand now determines the output path from the trace file's path
+  in absence of the optional `--profile` CLI option. Previously, we would error
+  out if no path was specified.
+
 ## 0.2.0 - 2026-06-06
 
 ### Added

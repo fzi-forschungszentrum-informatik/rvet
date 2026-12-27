@@ -15,6 +15,8 @@ is based on https://keepachangelog.com/en/1.1.0/.
 
 ### Changed
 
+- A pager is now only spawned for subcommands that do potentially generate a lot
+  of output, not unconditionally for any subcommand.
 - Traces are processed using a (configurable) fixed number of threads in the
   `csv` and `prof` subcommands. Traces from a single source are now processed in
   multiple threads if possible.

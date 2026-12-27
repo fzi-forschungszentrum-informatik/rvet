@@ -99,6 +99,17 @@ pub enum Command {
     About,
 }
 
+impl Command {
+    #[allow(unused)]
+    /// Determine whether this comamnd wants a pager
+    pub fn wants_pager(&self) -> bool {
+        matches!(
+            self,
+            Self::Payloads { .. } | Self::Trace { .. } | Self::Csv { csv: Some(_), .. }
+        )
+    }
+}
+
 /// Packet [`Selector`] based on common items
 #[derive(Copy, Clone, Debug, clap::Args)]
 pub struct CommonSelector {

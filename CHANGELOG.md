@@ -13,7 +13,8 @@ is based on https://keepachangelog.com/en/1.1.0/.
 ### Changed
 
 - Traces are processed using a (configurable) fixed number of threads in the
-  `csv` and `prof` subcommands.
+  `csv` and `prof` subcommands. Traces from a single source are now processed in
+  multiple threads if possible.
 - The `cli-table` dependency was upgraded to version `0.6`.
 - The `either` dependency was upgraded to version `1.19`.
 - The `riscv-etrace` dependency was upgraded to version `0.11`.

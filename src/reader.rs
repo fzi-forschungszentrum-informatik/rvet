@@ -228,12 +228,23 @@ impl ThreadDispatch {
         payload: impl TryInto<Payload, Error = packet::error::Error>,
     ) -> anyhow::Result<Option<<Self as PacketHandler>::Output>> {
         use hash_map::Entry;
+        use packet::sync::Synchronization;
 
         match self.targets.entry(src_id) {
-            Entry::Occupied(e) => {
+            Entry::Occupied(mut e) => {
                 let payload = payload.try_into()?;
-                if let Some(support) = payload.as_support() {
-                    self.ioptions.insert(src_id, support.ioptions.clone());
+                match payload.as_sync() {
+                    Some(Synchronization::Support(s)) => {
+                        self.ioptions.insert(src_id, s.ioptions.clone());
+                    }
+                    Some(Synchronization::Start(_)) => {
+                        let (sender, receiver) = mpsc::sync_channel(1024);
+                        sender.send(payload).map_err(|_| EarlyWorkerExit)?;
+                        e.insert(sender);
+                        let ioptions = self.ioptions.get(&src_id).cloned();
+                        return Ok(Some((src_id, receiver, ioptions)));
+                    }
+                    _ => (),
                 }
 
                 e.into_mut().send(payload).map_err(|_| EarlyWorkerExit)?;
@@ -246,14 +257,16 @@ impl ThreadDispatch {
 
                 let (sender, receiver) = mpsc::sync_channel(1024);
                 let payload = payload.try_into()?;
-                if let Some(support) = payload.as_support() {
-                    self.ioptions.insert(src_id, support.ioptions.clone());
-                }
+                let ioptions = if let Some(support) = payload.as_support() {
+                    self.ioptions.insert(src_id, support.ioptions.clone())
+                } else {
+                    self.ioptions.get(&src_id).cloned()
+                };
 
                 e.insert(sender)
                     .send(payload)
                     .map_err(|_| EarlyWorkerExit)?;
-                Ok(Some((src_id, receiver)))
+                Ok(Some((src_id, receiver, ioptions)))
             }
         }
     }
@@ -271,7 +284,7 @@ impl ThreadDispatch {
 }
 
 impl PacketHandler for ThreadDispatch {
-    type Output = (u64, mpsc::Receiver<Payload>);
+    type Output = (u64, mpsc::Receiver<Payload>, Option<Arc<dyn DebugIOptions>>);
 
     fn handle_encap(
         &mut self,

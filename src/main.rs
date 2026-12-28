@@ -110,6 +110,7 @@ fn main() -> anyhow::Result<()> {
             filter,
             src_id,
             show_payloads,
+            show_sync_time,
             trace,
             program,
         } => {
@@ -167,6 +168,16 @@ fn main() -> anyhow::Result<()> {
                 if let Err(err) = res {
                     printer.report(err.chain(), true)?;
                     return tracer.is_recovering().then_some(()).ok_or(err);
+                }
+
+                if show_sync_time
+                    && let Some(time) = payload
+                        .as_sync()
+                        .and_then(|p| p.as_context())
+                        .and_then(|c| c.time)
+                {
+                    let time = format_args!("Sync time: {time:>20}");
+                    printer.report(std::iter::once(time), false)?;
                 }
 
                 let status = tracer

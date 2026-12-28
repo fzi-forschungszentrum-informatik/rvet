@@ -39,6 +39,10 @@ pub enum Command {
         #[arg(long, action = clap::ArgAction::SetTrue)]
         show_payloads: bool,
 
+        /// Show timestamps from synchonization payloads
+        #[arg(long, action = clap::ArgAction::SetTrue)]
+        show_sync_time: bool,
+
         /// Trace file
         trace: PathBuf,
 

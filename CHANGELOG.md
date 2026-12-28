@@ -12,6 +12,11 @@ is based on https://keepachangelog.com/en/1.1.0/.
   options.
 - CLI options `-j`/`--jobs` and `--queue-limit` controlling some aspects of how
   work is parallelized in the `csv` and `prof` subcommands.
+- `payloads` subcommand specific CLI option `--show-pkt-time` for displaying
+  timestamps from packet headers.
+- `trace` subcommand specific CLI options `--show-sync-time` and
+  `--show-pkt-time` for displaying timestamps from sync payloads and packet
+  headers, respectively.
 
 ### Changed
 

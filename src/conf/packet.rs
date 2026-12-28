@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Configuration regarding packets
 
-#[derive(Default, clap::Args, serde::Deserialize)]
+#[derive(Copy, Clone, Default, clap::Args, serde::Deserialize)]
 #[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
 pub struct Packet {
     /// Packet format to assume for the trace
@@ -20,6 +20,19 @@ pub struct Packet {
     /// Width for the trace type field in SMI packets
     #[arg(long, global = true, value_name("NUM"))]
     pub trace_type_width: u8,
+}
+
+impl Packet {
+    /// Determine a display width for packet timestamps
+    ///
+    /// Returns a (rough) estimate of how long a decimal representation of a
+    /// packet timestamp can get.
+    pub fn ts_display_width(self) -> usize {
+        match self.format {
+            Format::Encap => usize::from(self.ts_width) * 32 / 10,
+            Format::Smi => 5,
+        }
+    }
 }
 
 /// Packet format

@@ -23,6 +23,10 @@ pub enum Command {
         #[arg(long, default_value_t, value_name("ID"))]
         src_id: u64,
 
+        /// Show timestamps from packet headers
+        #[arg(long, action = clap::ArgAction::SetTrue)]
+        show_pkt_time: bool,
+
         /// Trace file
         trace: PathBuf,
     },
@@ -38,6 +42,14 @@ pub enum Command {
         /// Show playloads in between trace output
         #[arg(long, action = clap::ArgAction::SetTrue)]
         show_payloads: bool,
+
+        /// Show timestamps from synchonization payloads
+        #[arg(long, action = clap::ArgAction::SetTrue)]
+        show_sync_time: bool,
+
+        /// Show timestamps from packet headers
+        #[arg(long, action = clap::ArgAction::SetTrue)]
+        show_pkt_time: bool,
 
         /// Trace file
         trace: PathBuf,

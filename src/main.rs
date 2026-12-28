@@ -98,18 +98,32 @@ fn main() -> anyhow::Result<()> {
         Command::Payloads {
             filter,
             src_id,
+            show_pkt_time,
             trace,
         } => {
             let mut out = stdout().lock();
             let handler = reader::SingleHart::new(filter, src_id);
+            let time_width = packet.ts_display_width();
             reader::Reader::new(trace.as_ref(), decoder, packet.format)?
                 .with_handler(handler)
-                .try_for_each(|p| writeln!(out, "{}", p?).map_err(Into::into))
+                .try_for_each(|p| {
+                    let (payload, pkt_time) = p?;
+                    if show_pkt_time {
+                        if let Some(time) = pkt_time {
+                            write!(out, "{time:>time_width$} ")?;
+                        } else {
+                            write!(out, "{:>time_width$} ", "")?;
+                        }
+                    }
+                    writeln!(out, "{payload}").map_err(Into::into)
+                })
         }
         Command::Trace {
             filter,
             src_id,
             show_payloads,
+            show_sync_time,
+            show_pkt_time,
             trace,
             program,
         } => {
@@ -120,12 +134,13 @@ fn main() -> anyhow::Result<()> {
                 .with_binary(program.build(target)?)
                 .build::<riscv_etrace::types::stack::NoStack, _>()
                 .context("Could not set up tracer")?;
+            let pkt_time_width = packet.ts_display_width();
 
             let mut printer = pretty::Printer::new(stdout().lock(), &params);
             let mut stacks: HashMap<types::Context, Rc<RefCell<stack::State>>> = Default::default();
             let mut current_stack: Option<Rc<RefCell<stack::State>>> = None;
             reader.try_for_each(|p| {
-                let payload = p?;
+                let (payload, pkt_time) = p?;
                 printer.report(show_payloads.then_some(&payload), false)?;
                 let res = tracer
                     .process_payload(&payload)
@@ -167,6 +182,20 @@ fn main() -> anyhow::Result<()> {
                 if let Err(err) = res {
                     printer.report(err.chain(), true)?;
                     return tracer.is_recovering().then_some(()).ok_or(err);
+                }
+
+                if show_sync_time
+                    && let Some(time) = payload
+                        .as_sync()
+                        .and_then(|p| p.as_context())
+                        .and_then(|c| c.time)
+                {
+                    let time = format_args!("Sync time: {time:>20}");
+                    printer.report(std::iter::once(time), false)?;
+                }
+                if show_pkt_time && let Some(time) = pkt_time {
+                    let time = format_args!("Packet time: {time:>pkt_time_width$}");
+                    printer.report(std::iter::once(time), false)?;
                 }
 
                 let status = tracer

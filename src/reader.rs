@@ -172,7 +172,7 @@ impl SingleHart {
 }
 
 impl PacketHandler for SingleHart {
-    type Output = Payload;
+    type Output = (Payload, Option<u64>);
 
     fn handle_encap(
         &mut self,
@@ -181,7 +181,10 @@ impl PacketHandler for SingleHart {
         packet
             .into_normal()
             .filter(|p| self.selector.matches(p) && self.src_id.matches(p))
-            .map(|p| p.decode_payload())
+            .map(|p| {
+                let time = p.timestamp();
+                p.decode_payload().map(|p| (p, time))
+            })
             .transpose()
             .context("Could not decode payload")
     }
@@ -191,10 +194,11 @@ impl PacketHandler for SingleHart {
         packet: smi::Packet<Decoder<'_, Plug>>,
     ) -> anyhow::Result<Option<Self::Output>> {
         if self.selector.matches(&packet) && self.src_id.matches(&packet) {
-            packet
+            let time = packet.time_tag().map(Into::into);
+            let payload = packet
                 .decode_payload()
-                .map(Some)
-                .context("Could not decode payload")
+                .context("Could not decode payload")?;
+            Ok(Some((payload, time)))
         } else {
             Ok(None)
         }

@@ -22,6 +22,19 @@ pub struct Packet {
     pub trace_type_width: u8,
 }
 
+impl Packet {
+    /// Determine a display width for packet timestamps
+    ///
+    /// Returns a (rough) estimate of how long a decimal representation of a
+    /// packet timestamp can get.
+    pub fn ts_display_width(self) -> usize {
+        match self.format {
+            Format::Encap => usize::from(self.ts_width) * 32 / 10,
+            Format::Smi => 5,
+        }
+    }
+}
+
 /// Packet format
 #[derive(Copy, Clone, Default, Debug, PartialEq, Eq, clap::ValueEnum, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]

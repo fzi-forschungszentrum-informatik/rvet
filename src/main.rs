@@ -98,13 +98,25 @@ fn main() -> anyhow::Result<()> {
         Command::Payloads {
             filter,
             src_id,
+            show_pkt_time,
             trace,
         } => {
             let mut out = stdout().lock();
             let handler = reader::SingleHart::new(filter, src_id);
+            let time_width = packet.ts_display_width();
             reader::Reader::new(trace.as_ref(), decoder, packet.format)?
                 .with_handler(handler)
-                .try_for_each(|p| writeln!(out, "{}", p?.0).map_err(Into::into))
+                .try_for_each(|p| {
+                    let (payload, pkt_time) = p?;
+                    if show_pkt_time {
+                        if let Some(time) = pkt_time {
+                            write!(out, "{time:>time_width$} ")?;
+                        } else {
+                            write!(out, "{:>time_width$} ", "")?;
+                        }
+                    }
+                    writeln!(out, "{payload}").map_err(Into::into)
+                })
         }
         Command::Trace {
             filter,

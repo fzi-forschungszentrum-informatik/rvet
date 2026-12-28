@@ -23,6 +23,10 @@ pub enum Command {
         #[arg(long, default_value_t, value_name("ID"))]
         src_id: u64,
 
+        /// Show timestamps from packet headers
+        #[arg(long, action = clap::ArgAction::SetTrue)]
+        show_pkt_time: bool,
+
         /// Trace file
         trace: PathBuf,
     },

@@ -111,6 +111,7 @@ fn main() -> anyhow::Result<()> {
             src_id,
             show_payloads,
             show_sync_time,
+            show_pkt_time,
             trace,
             program,
         } => {
@@ -121,12 +122,13 @@ fn main() -> anyhow::Result<()> {
                 .with_binary(program.build(target)?)
                 .build::<riscv_etrace::types::stack::NoStack, _>()
                 .context("Could not set up tracer")?;
+            let pkt_time_width = packet.ts_display_width();
 
             let mut printer = pretty::Printer::new(stdout().lock(), &params);
             let mut stacks: HashMap<types::Context, Rc<RefCell<stack::State>>> = Default::default();
             let mut current_stack: Option<Rc<RefCell<stack::State>>> = None;
             reader.try_for_each(|p| {
-                let (payload, _) = p?;
+                let (payload, pkt_time) = p?;
                 printer.report(show_payloads.then_some(&payload), false)?;
                 let res = tracer
                     .process_payload(&payload)
@@ -177,6 +179,10 @@ fn main() -> anyhow::Result<()> {
                         .and_then(|c| c.time)
                 {
                     let time = format_args!("Sync time: {time:>20}");
+                    printer.report(std::iter::once(time), false)?;
+                }
+                if show_pkt_time && let Some(time) = pkt_time {
+                    let time = format_args!("Packet time: {time:>pkt_time_width$}");
                     printer.report(std::iter::once(time), false)?;
                 }
 

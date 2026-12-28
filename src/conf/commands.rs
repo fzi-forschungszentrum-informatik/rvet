@@ -43,6 +43,10 @@ pub enum Command {
         #[arg(long, action = clap::ArgAction::SetTrue)]
         show_sync_time: bool,
 
+        /// Show timestamps from packet headers
+        #[arg(long, action = clap::ArgAction::SetTrue)]
+        show_pkt_time: bool,
+
         /// Trace file
         trace: PathBuf,
 

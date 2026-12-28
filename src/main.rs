@@ -104,7 +104,7 @@ fn main() -> anyhow::Result<()> {
             let handler = reader::SingleHart::new(filter, src_id);
             reader::Reader::new(trace.as_ref(), decoder, packet.format)?
                 .with_handler(handler)
-                .try_for_each(|p| writeln!(out, "{}", p?).map_err(Into::into))
+                .try_for_each(|p| writeln!(out, "{}", p?.0).map_err(Into::into))
         }
         Command::Trace {
             filter,
@@ -125,7 +125,7 @@ fn main() -> anyhow::Result<()> {
             let mut stacks: HashMap<types::Context, Rc<RefCell<stack::State>>> = Default::default();
             let mut current_stack: Option<Rc<RefCell<stack::State>>> = None;
             reader.try_for_each(|p| {
-                let payload = p?;
+                let (payload, _) = p?;
                 printer.report(show_payloads.then_some(&payload), false)?;
                 let res = tracer
                     .process_payload(&payload)

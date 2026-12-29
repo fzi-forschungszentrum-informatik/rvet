@@ -6,7 +6,8 @@ currently provides subcommands for:
 
 * displaying payloads from a single HART,
 * tracing a single HART,
-* converting a trace into a CSV and
+* converting a trace into a CSV,
+* gernating a (callgrind) profile from a trace and
 * gathering packet statistics.
 
 When built with the `pager` feature, output is displayed via the pager provided

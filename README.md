@@ -29,8 +29,9 @@ supports the following formats (selectable via the `--format` option):
 The following trace encoders and compatible units are supported (selectable via
 the `--unit` option):
 
-* the (original) reference encoder implementation
-* the [PULP rv tracer][rv_tracer]
+* the (original) reference encoder implementation,
+* encoders issuing standart support packets and
+* the [PULP rv tracer][rv_tracer].
 
 ## Configuration/Parameter files
 

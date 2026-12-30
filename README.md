@@ -6,7 +6,8 @@ currently provides subcommands for:
 
 * displaying payloads from a single HART,
 * tracing a single HART,
-* converting a trace into a CSV and
+* converting a trace into a CSV,
+* gernating a (callgrind) profile from a trace and
 * gathering packet statistics.
 
 When built with the `pager` feature, output is displayed via the pager provided
@@ -29,8 +30,9 @@ supports the following formats (selectable via the `--format` option):
 The following trace encoders and compatible units are supported (selectable via
 the `--unit` option):
 
-* the (original) reference encoder implementation
-* the [PULP rv tracer][rv_tracer]
+* the (original) reference encoder implementation,
+* encoders issuing standart support packets and
+* the [PULP rv tracer][rv_tracer].
 
 ## Configuration/Parameter files
 

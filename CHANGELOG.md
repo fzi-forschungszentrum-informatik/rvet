@@ -9,6 +9,8 @@ is based on https://keepachangelog.com/en/1.1.0/.
 
 - The `csv` subcommand did spawn a pager if the CSV was written to a file
   instead of stdout.
+- When closing a pager or stdout for multi-threaded commands, we would report
+  spurious errors.
 
 ## 0.3.0 - 2026-12-28
 

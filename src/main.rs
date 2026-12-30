@@ -383,7 +383,10 @@ fn trace_fragments<R: Sync + Send>(
                     task(s, r, tracer, f)
                 });
                 if let Err(e) = res {
-                    report.send(e).expect("Could not report error gracefully");
+                    // If we cannot report an error that's likely because the
+                    // main thread already errored out, possibly due to an error
+                    // reported by one of our siblings.
+                    report.send(e).ok();
                 }
             });
         });

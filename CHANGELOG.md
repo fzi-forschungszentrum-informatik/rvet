@@ -5,6 +5,11 @@ is based on https://keepachangelog.com/en/1.1.0/.
 
 ## Unreleased
 
+### Fixed
+
+- The `csv` subcommand did spawn a pager if the CSV was written to a file
+  instead of stdout.
+
 ## 0.3.0 - 2026-12-28
 
 ### Added

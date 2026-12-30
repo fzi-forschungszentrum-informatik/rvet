@@ -117,7 +117,7 @@ impl Command {
     pub fn wants_pager(&self) -> bool {
         matches!(
             self,
-            Self::Payloads { .. } | Self::Trace { .. } | Self::Csv { csv: Some(_), .. }
+            Self::Payloads { .. } | Self::Trace { .. } | Self::Csv { csv: None, .. }
         )
     }
 }
